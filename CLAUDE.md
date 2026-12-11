@@ -106,6 +106,9 @@ Localisation : langue de base **fr** + **7 langues** traduites (en, es, de, it, 
 `knownRegions` (pbxproj) contient les 8 régions. Étape manuelle : ajouter `Wello/Wello/Localizable.xcstrings`
 au target app (Target Membership), puis un build extrait automatiquement les nouvelles clés manquantes.
 Le catalogue (343 clés) est **entièrement traduit** dans les 7 langues (la clé vide `""` est ignorée). Les littéraux SwiftUI sont des `LocalizedStringKey` (aucun `String(localized:)` requis).
+Les extensions ont **leur propre catalogue** (bundle séparé : le catalogue app ne les couvre pas) :
+`WelloWidget/`, `WelloWatch Watch App/` et `WelloWatchWidget/Localizable.xcstrings` (dossiers
+synchronisés → rattachés automatiquement). Une chaîne ajoutée dans une extension va dans SON catalogue.
 Une clé sans traduction retombe sur le français (fallback sûr). Après ajout de clés, penser à compléter
 les 7 langues (une clé partiellement traduite retombe sur le fr pour les langues manquantes).
 

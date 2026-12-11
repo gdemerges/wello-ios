@@ -7,7 +7,6 @@ struct WelloWatchApp: App {
     var body: some Scene {
         WindowGroup {
             NavigationStack { WatchMainView() }
-                .environment(\.locale, Locale(identifier: "fr_FR"))
                 .environment(store)
         }
     }
