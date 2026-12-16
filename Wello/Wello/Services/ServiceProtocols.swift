@@ -18,6 +18,10 @@ struct PriseEauExterne: Sendable, Identifiable {
     }
 }
 
+/// Ce qui a changé dans Santé : une séance relève l'objectif (recalcul), une boisson s'importe
+/// seulement. Les distinguer évite un recalcul complet à chaque verre que Wello écrit lui-même.
+enum ChangementSanté: Sendable { case séance, boisson }
+
 /// Lecture/écriture HealthKit. Toutes les opérations dégradent gracieusement si refusé.
 protocol HealthKitServicing: Sendable {
     /// Demande les autorisations (lecture workouts+énergie, écriture eau). Sans effet si déjà décidé.
@@ -44,7 +48,7 @@ protocol HealthKitServicing: Sendable {
     func supprimerToutesNosPrisesEau() async
     /// Observe en arrière-plan les séances terminées et les prises d'eau saisies hors Wello :
     /// `surChangement` est appelé même app fermée (iOS la réveille). Sans effet si refusé.
-    func observerEnArrièrePlan(_ surChangement: @escaping @Sendable () async -> Void)
+    func observerEnArrièrePlan(_ surChangement: @escaping @Sendable (ChangementSanté) async -> Void)
 }
 
 /// Récupération météo best-effort.
@@ -76,12 +80,12 @@ protocol NotificationServicing: Sendable {
     /// État courant de l'autorisation, sans déclencher de demande. Pour l'affichage du diagnostic.
     func autorisationAccordée() async -> Bool
     /// (Re)planifie les rappels du jour selon l'objectif et le consommé.
-    func planifierRappels(objectifML: Int, consomméML: Int) async
+    func planifierRappels(objectifML: Int, consomméML: Int, muetAujourdhui: Bool) async
     /// (Re)planifie les rappels adaptatifs aux heures données (purge les rappels fixes
     /// et adaptatifs précédents). Plafonné par `AdaptiveReminderPlanner.plafondParJour`.
     /// Le corps de chaque rappel est contextualisé (moment de la journée + retard réel sur
     /// le rythme attendu) à partir de l'objectif, du consommé et de la fenêtre d'éveil.
-    func planifierRappelsAdaptatifs(auxHeures heures: [Date], objectifML: Int,
+    func planifierRappelsAdaptatifs(auxHeures heures: [Date], minutesSuivantes: [Int], objectifML: Int,
                                     consomméML: Int, fenêtre: FenêtreÉveil) async
     /// Programme (idempotent) la notification hebdomadaire de bilan (dimanche soir, récurrente).
     func programmerBilanHebdomadaire() async

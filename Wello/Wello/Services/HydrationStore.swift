@@ -50,6 +50,8 @@ final class HydrationStore {
     private let liveActivity = LiveActivityManager()
     /// Lit le palier au moment de planifier (injecté pour découpler le store de l'EntitlementStore).
     private let rappelsAdaptatifsDébloqués: @MainActor () -> Bool
+    /// Caches hors SwiftData. Injecté : partagé entre tests, un relevé météo fuyait de l'un à l'autre.
+    private let défauts: UserDefaults
 
     /// Objectif détaillé du jour, recalculé par `refreshToday()`.
     private(set) var breakdown: GoalBreakdown?
@@ -89,8 +91,21 @@ final class HydrationStore {
     private var tâcheRecalcul: Task<Void, Never>?
     /// Dernier recalcul réussi : sert à throttler les rafraîchissements redondants.
     private var dernierRefresh: Date?
+    /// Jour (minuit) auquel se rapporte `breakdown` : app restée ouverte, celui d'hier est périmé.
+    private var jourObjectif: Date?
+    /// Énergie du dernier calcul d'objectif du jour : évite un recalcul quand Santé nous réveille
+    /// sans rien de neuf (chaque observateur se déclenche une fois à son enregistrement).
+    private var dernièreÉnergie: Double?
+    private var refreshEnCours = 0
+    private var observationDémarrée = false
+    private var synchroSantéEnCours = false
     /// L'autorisation HealthKit n'est demandée qu'une fois par session.
     private var autorisationDemandée = false
+
+    nonisolated static let cléOnboardingFait = "wello.hasOnboarded"
+    /// Ancienneté maximale d'une prise du widget encore à écrire dans Santé (écriture refusée ou
+    /// appareil verrouillé : on réessaie à chaque réveil, pas indéfiniment).
+    private static let retardSantéMax: TimeInterval = 7 * 86400
 
     private enum Clés {
         static let météoRessentie = "wello.meteo.ressentieC"
@@ -103,7 +118,7 @@ final class HydrationStore {
         /// Fin de la dernière séance déjà notifiée (dédup du rappel post-séance).
         static let dernierPostSéance = "wello.dernierPostSéance"
         /// Onboarding terminé (posé par `RootView` via `@AppStorage`).
-        static let onboardingFait = "wello.hasOnboarded"
+        static let onboardingFait = HydrationStore.cléOnboardingFait
         /// Backfill de `DailyGoal.consumedML` effectué (colonne ajoutée après coup).
         static let consomméDénormalisé = "wello.migration.consumedML"
 
@@ -119,7 +134,7 @@ final class HydrationStore {
     private static let ttlPierreTombale: TimeInterval = 2 * 86400
 
     private var pierresTombalesBrutes: [String: Double] {
-        (UserDefaults.standard.dictionary(forKey: Clés.pierresTombales) as? [String: Double]) ?? [:]
+        (défauts.dictionary(forKey: Clés.pierresTombales) as? [String: Double]) ?? [:]
     }
 
     /// UUIDs d'imports externes récemment supprimés (purge/lecture pure, testée dans WelloKit).
@@ -131,7 +146,7 @@ final class HydrationStore {
     private func ajouterPierreTombale(_ uuid: UUID) {
         let màj = PierresTombales.enAjoutant(uuid, à: pierresTombalesBrutes,
                                              maintenant: .now, ttl: Self.ttlPierreTombale)
-        UserDefaults.standard.set(màj, forKey: Clés.pierresTombales)
+        défauts.set(màj, forKey: Clés.pierresTombales)
     }
 
     /// Fenêtre de throttle du recalcul et de validité du cache météo.
@@ -150,6 +165,7 @@ final class HydrationStore {
          location: LocationServicing,
          notifications: NotificationServicing,
          watchSync: WatchSyncing = MockWatchSync(),
+         défauts: UserDefaults = .standard,
          rappelsAdaptatifsDébloqués: @escaping @MainActor () -> Bool = { false }) {
         self.modelContext = modelContext
         self.healthKit = healthKit
@@ -158,7 +174,8 @@ final class HydrationStore {
         self.notifications = notifications
         self.watchSync = watchSync
         self.rappelsAdaptatifsDébloqués = rappelsAdaptatifsDébloqués
-        self.rappelsCoupésAujourdhui = Self.rappelsCoupésEncoreValide()
+        self.défauts = défauts
+        self.rappelsCoupésAujourdhui = Self.rappelsCoupésEncoreValide(défauts)
         backfillConsomméSiNécessaire()
         self.consomméAujourdhui = consommé(du: .now)
     }
@@ -167,7 +184,7 @@ final class HydrationStore {
     /// après coup, les jours existants la portent à 0. Un seul passage complet sur l'historique,
     /// une fois pour toutes (ensuite `propagerChangement` maintient la colonne à jour).
     private func backfillConsomméSiNécessaire() {
-        let defaults = UserDefaults.standard
+        let defaults = défauts
         guard !defaults.bool(forKey: Clés.consomméDénormalisé) else { return }
         let cal = Calendar.current
         var parJour: [Date: Int] = [:]
@@ -182,8 +199,8 @@ final class HydrationStore {
 
     /// Vrai si une coupure « pour aujourd'hui » a été posée ce jour même (sinon périmée : un
     /// nouveau jour réactive tacitement les rappels sans action explicite de l'utilisateur).
-    private static func rappelsCoupésEncoreValide() -> Bool {
-        guard let date = UserDefaults.standard.object(forKey: Clés.rappelsCoupésDate) as? Date else { return false }
+    private static func rappelsCoupésEncoreValide(_ défauts: UserDefaults) -> Bool {
+        guard let date = défauts.object(forKey: Clés.rappelsCoupésDate) as? Date else { return false }
         return Calendar.current.isDateInToday(date)
     }
 
@@ -211,19 +228,73 @@ final class HydrationStore {
         }
     }
 
+    /// Branche l'observation HealthKit en arrière-plan : une séance terminée le soir relève
+    /// l'objectif, replanifie les rappels et rafraîchit widget + Live Activity **sans attendre**
+    /// que l'utilisateur rouvre l'app. Idempotent.
+    func démarrerObservationSanté() {
+        guard !observationDémarrée else { return }
+        observationDémarrée = true
+        healthKit.observerEnArrièrePlan { [weak self] changement in
+            await self?.traiter(changement)
+        }
+    }
+
+    private func traiter(_ changement: ChangementSanté) async {
+        switch changement {
+        case .boisson:
+            // Se déclenche aussi pour les verres que Wello vient d'écrire : on importe, sans plus.
+            guard profilCourant().sexe != nil else { return }
+            amorcerJour()
+            let ajoutés = await importerEauHealthKit()
+            étatSources.importsSantéLusÀ = .now
+            guard ajoutés > 0 else { return }
+            étatSources.importsSantéAjoutés = ajoutés
+            propagerChangement()
+            if let objectif = breakdown?.totalML { await planifierSelonPalier(objectifML: objectif) }
+        case .séance:
+            amorcerJour()
+            // Un recalcul en cours n'a pas encore lu l'énergie : il verra cette séance.
+            if refreshEnCours > 0, dernièreÉnergie == nil { return }
+            guard await healthKit.énergieActiveDuJour() != dernièreÉnergie else { return }
+            await refreshToday(force: true, enArrièrePlan: true)
+        }
+    }
+
+    /// Garantit un objectif **du jour** sans rien attendre : celui déjà en base, sinon un provisoire
+    /// (profil + météo déjà relevée, sans activité). Au premier lancement du matin, l'accueil
+    /// affichait « / 0 ml » le temps que Santé, le GPS et la météo répondent.
+    private func amorcerJour() {
+        let jour = Calendar.current.startOfDay(for: .now)
+        guard breakdown == nil || jourObjectif != jour else { return }
+        dernièreÉnergie = nil
+        rappelsCoupésAujourdhui = Self.rappelsCoupésEncoreValide(défauts)
+        let profil = profilCourant()
+        guard let sexe = profil.sexe else { return }
+        if let persisté = objectifDuJourPersisté() {
+            breakdown = persisté
+        } else {
+            let provisoire = calculator.calculate(entrées(profil, sexe: sexe, énergie: 0,
+                                                          météo: météoCachéeValide(fenêtre: nil)?.snapshot))
+            breakdown = provisoire
+            upsertDailyGoal(provisoire)
+        }
+        jourObjectif = jour
+        propagerChangement()
+    }
+
+    private func entrées(_ profil: UserProfile, sexe: BiologicalSex, énergie: Double,
+                         météo: WeatherSnapshot?) -> CalculatorInputs {
+        CalculatorInputs(sex: sexe, activeEnergyKcal: énergie, weather: météo,
+                         physiologicalState: profil.etatPhysio,
+                         renalBonusML: profil.renalBonusEffectifML,
+                         bodyWeightKg: profil.poidsPourCalcul,
+                         tuning: profil.tuning)
+    }
+
     /// Recalcule l'objectif du jour à partir du sexe (base EFSA), de l'énergie active et de la
     /// météo (best-effort), puis met à jour (upsert) le DailyGoal du jour. Replanifie les rappels.
     /// Throttlé (10 min, même jour) ; `force` court-circuite. Si le sexe n'est pas renseigné,
     /// aucun objectif n'est calculé (choix forcé à l'onboarding).
-    /// Branche l'observation HealthKit en arrière-plan : une séance terminée le soir relève
-    /// l'objectif, replanifie les rappels et rafraîchit widget + Live Activity **sans attendre**
-    /// que l'utilisateur rouvre l'app. À appeler une fois au démarrage.
-    func démarrerObservationSanté() {
-        healthKit.observerEnArrièrePlan { [weak self] in
-            await self?.refreshToday(force: true, enArrièrePlan: true)
-        }
-    }
-
     func refreshToday(force: Bool = false, enArrièrePlan: Bool = false) async {
         if !force, let dernier = dernierRefresh,
            Date.now.timeIntervalSince(dernier) < Self.fenêtreRefresh,
@@ -232,25 +303,27 @@ final class HydrationStore {
             // (widget, Siri, Bouton Action) : on resynchronise le consommé — et lui seul — plutôt
             // que de laisser série, Watch et Live Activity sur une valeur périmée.
             if consommé(du: .now) != consomméAujourdhui { propagerChangement() }
+            await écrirePrisesDuWidgetDansSanté()
             return
         }
 
         // Réévalue la coupure « pour aujourd'hui » : périmée dès le changement de jour, même si
         // l'app est restée ouverte au passage de minuit sans action explicite de l'utilisateur.
-        rappelsCoupésAujourdhui = Self.rappelsCoupésEncoreValide()
+        rappelsCoupésAujourdhui = Self.rappelsCoupésEncoreValide(défauts)
 
         let profil = profilCourant()
         guard let sexe = profil.sexe else {
             breakdown = nil   // pas d'objectif tant que le sexe n'est pas renseigné
             return
         }
-        dernierRefresh = .now
+        // Un réveil en arrière-plan (sans météo fraîche) ne doit pas dispenser du vrai recalcul à
+        // l'ouverture suivante.
+        if !enArrièrePlan { dernierRefresh = .now }
+        refreshEnCours += 1
+        defer { refreshEnCours -= 1 }
 
-        // Affichage immédiat : au démarrage à froid, `breakdown` est nil et les cartes (rythme,
-        // détail, sources) restent masquées tant que HealthKit + GPS + météo n'ont pas répondu.
-        // On amorce donc l'UI avec le dernier objectif du jour déjà persisté, avant tout `await` ;
-        // le calcul complet ci-dessous l'affinera ensuite en douceur.
-        if breakdown == nil { breakdown = objectifDuJourPersisté() }
+        // Affichage immédiat, avant tout `await` ; le calcul ci-dessous l'affine en douceur.
+        amorcerJour()
 
         // Demande d'autorisation HealthKit une seule fois par session (inutile ensuite). Réveillé
         // en arrière-plan, on ne demande rien : aucune interface ne peut s'afficher, et une
@@ -258,28 +331,28 @@ final class HydrationStore {
         if !autorisationDemandée && !enArrièrePlan {
             await healthKit.requestAuthorization()
             autorisationDemandée = true
+            démarrerObservationSanté()
         }
         let énergie = await healthKit.énergieActiveDuJour()
+        dernièreÉnergie = énergie
         étatSources.énergieLueÀ = .now
 
         // En arrière-plan, on se contente de la météo en cache : un fix GPS hors premier plan
         // est lent, peu fiable, et ferait patienter le réveil HealthKit (qui doit être acquitté
         // vite). Un bonus météo légèrement daté vaut mieux qu'un réveil qui expire.
         let (snapshot, localisationOK, météoCapturéeÀ) = await météoActuelle(autoriserGPS: !enArrièrePlan)
-        météoIndisponible = (snapshot == nil)
+        // Sans GPS en arrière-plan, l'absence de météo n'est pas une panne à signaler.
+        if snapshot != nil || !enArrièrePlan { météoIndisponible = (snapshot == nil) }
         étatSources.météoCapturéeÀ = météoCapturéeÀ
 
-        let inputs = CalculatorInputs(sex: sexe, activeEnergyKcal: énergie, weather: snapshot,
-                                      physiologicalState: profil.etatPhysio,
-                                      renalBonusML: profil.renalBonusEffectifML,
-                                      bodyWeightKg: profil.poidsPourCalcul,
-                                      tuning: profil.tuning)
-        let resultat = calculator.calculate(inputs)
+        let resultat = calculator.calculate(entrées(profil, sexe: sexe, énergie: énergie, météo: snapshot))
         breakdown = resultat
+        jourObjectif = Calendar.current.startOfDay(for: .now)
         étatSources.objectifCalculéÀ = .now
         upsertDailyGoal(resultat)
         propagerChangement()
 
+        await écrirePrisesDuWidgetDansSanté()
         let importsAjoutés = await importerEauHealthKit()
         étatSources.importsSantéLusÀ = .now
         étatSources.importsSantéAjoutés = importsAjoutés
@@ -337,7 +410,7 @@ final class HydrationStore {
     private func météoCachéeValide(fenêtre: TimeInterval?)
         -> (snapshot: WeatherSnapshot, capturéeÀ: Date)? {
         if let cache = météoCache, météoFraîche(cache.capturéeÀ, fenêtre: fenêtre) { return cache }
-        let d = UserDefaults.standard
+        let d = défauts
         if let capturée = d.object(forKey: Clés.météoDate) as? Date, météoFraîche(capturée, fenêtre: fenêtre) {
             // `object(as: Double?)` distingue « altitude absente » de « niveau de la mer (0 m) ».
             let altitude = d.object(forKey: Clés.météoAltitude) as? Double
@@ -359,7 +432,7 @@ final class HydrationStore {
     private func mémoriserMétéo(_ snap: WeatherSnapshot) -> Date {
         let maintenant = Date.now
         météoCache = (snap, maintenant)
-        let d = UserDefaults.standard
+        let d = défauts
         d.set(snap.apparentTemperatureC, forKey: Clés.météoRessentie)
         if let altitude = snap.altitudeM {
             d.set(altitude, forKey: Clés.météoAltitude)
@@ -403,11 +476,11 @@ final class HydrationStore {
         guard fin > Date.now.addingTimeInterval(-3600) else { return }   // terminé dans la dernière heure
 
         let clé = Clés.dernierPostSéance
-        if let déjàNotifié = UserDefaults.standard.object(forKey: clé) as? Date, déjàNotifié >= fin {
+        if let déjàNotifié = défauts.object(forKey: clé) as? Date, déjàNotifié >= fin {
             return
         }
         await notifications.programmerRappelPostSéance()
-        UserDefaults.standard.set(fin, forKey: clé)
+        défauts.set(fin, forKey: clé)
     }
 
     /// Action « Plus tard » : reprogramme un rappel dans 1h.
@@ -418,14 +491,16 @@ final class HydrationStore {
     /// Coupe tous les rappels jusqu'à demain (bouton cloche de l'accueil). Persisté : un log
     /// ou un refresh qui suit dans la même journée ne doit pas silencieusement les reprogrammer.
     func couperRappelsAujourdhui() async {
-        UserDefaults.standard.set(Date.now, forKey: Clés.rappelsCoupésDate)
+        défauts.set(Date.now, forKey: Clés.rappelsCoupésDate)
         rappelsCoupésAujourdhui = true
         await notifications.désactiverPourLaJournée()
+        // Ne repose que les jours suivants : « coupé aujourd'hui » ne veut pas dire « pour toujours ».
+        if let objectif = breakdown?.totalML { await planifierSelonPalier(objectifML: objectif) }
     }
 
     /// Réactive les rappels coupés pour aujourd'hui et les replanifie immédiatement.
     func réactiverRappelsAujourdhui() async {
-        UserDefaults.standard.removeObject(forKey: Clés.rappelsCoupésDate)
+        défauts.removeObject(forKey: Clés.rappelsCoupésDate)
         rappelsCoupésAujourdhui = false
         await refreshToday(force: true)
     }
@@ -443,15 +518,43 @@ final class HydrationStore {
         let entrée = HydrationLog(amountML: ml, loggedAt: .now, source: "app",
                                   drinkType: drink.rawValue, coefficient: coefficient)
         modelContext.insert(entrée)
+        amorcerJour()   // action de notification le lendemain, app jamais rouverte
         // Avant l'écriture Santé : l'accueil réagit à l'insertion (jauge, fête d'objectif) et doit
         // lire une série déjà à jour — l'UUID d'échantillon posé plus bas n'affecte rien de tout ça.
         propagerChangement()
 
-        let effectif = max(0, entrée.effectiveML)
-        if effectif > 0 { entrée.healthSampleUUID = await healthKit.écrireEau(ml: effectif, date: entrée.loggedAt) }
+        await écrireDansSanté(entrée)
 
         if let objectif = breakdown?.totalML {
             await planifierSelonPalier(objectifML: objectif)
+        }
+    }
+
+    /// Écrit une prise dans Santé et retient l'échantillon créé. Si la prise est supprimée pendant
+    /// l'écriture (« Annuler » juste après un ajout), l'échantillon l'est aussi.
+    private func écrireDansSanté(_ prise: HydrationLog) async {
+        let ml = prise.effectiveML
+        let date = prise.loggedAt
+        guard ml > 0, let uuid = await healthKit.écrireEau(ml: ml, date: date) else { return }
+        if prise.isDeleted || prise.modelContext == nil {
+            await healthKit.supprimerEau(uuid: uuid, ml: ml, date: date)
+        } else {
+            prise.healthSampleUUID = uuid
+        }
+    }
+
+    /// Prises saisies par le widget, Siri ou le Centre de contrôle : l'extension n'a pas accès à
+    /// Santé, c'est donc l'app qui les y écrit à son réveil suivant.
+    private func écrirePrisesDuWidgetDansSanté() async {
+        guard !synchroSantéEnCours else { return }
+        synchroSantéEnCours = true
+        defer { synchroSantéEnCours = false }
+        let limite = Date.now.addingTimeInterval(-Self.retardSantéMax)
+        let descripteur = FetchDescriptor<HydrationLog>(predicate: #Predicate {
+            $0.source == "widget" && $0.healthSampleUUID == nil && $0.loggedAt >= limite
+        })
+        for prise in (try? modelContext.fetch(descripteur)) ?? [] where prise.modelContext != nil {
+            await écrireDansSanté(prise)
         }
     }
 
@@ -520,9 +623,9 @@ final class HydrationStore {
         guard profilCourant().remindersEnabled else { return }
         // Bilan hebdomadaire (dimanche soir), récurrent et idempotent — tant que les rappels sont actifs.
         await notifications.programmerBilanHebdomadaire()
-        // Coupure « pour aujourd'hui » : ne pas reprogrammer les rappels du jour (un log ou un
-        // refresh qui suit ne doit pas silencieusement les ressusciter avant demain).
-        guard !rappelsCoupésAujourdhui else { return }
+        // Coupure « pour aujourd'hui » : les jours suivants sont posés, pas ceux du jour (un log ou
+        // un refresh qui suit ne doit pas silencieusement les ressusciter avant demain).
+        let muet = rappelsCoupésAujourdhui
         let consommé = consomméAujourdhui
         let objectifAtteint = consommé >= objectifML
 
@@ -530,10 +633,12 @@ final class HydrationStore {
             let historique = historiquePrises()
             if planner.aAssezDeDonnées(historique) {
                 let fenêtre = await fenêtreÉveilCourante(historique: historique)
-                let heures = planner.planRappels(historique: historique, fenêtre: fenêtre,
+                let heures = muet ? [] : planner.planRappels(historique: historique, fenêtre: fenêtre,
                                                  now: .now, objectifAtteint: objectifAtteint)
                 étatRappels = ÉtatRappels(mode: .adaptatif, fenêtre: fenêtre)
                 await notifications.planifierRappelsAdaptatifs(auxHeures: heures,
+                                                               minutesSuivantes: planner.minutesHabituelles(
+                                                                   historique: historique, fenêtre: fenêtre),
                                                                objectifML: objectifML,
                                                                consomméML: consommé,
                                                                fenêtre: fenêtre)
@@ -543,7 +648,7 @@ final class HydrationStore {
         } else {
             étatRappels = ÉtatRappels(mode: .fixe, fenêtre: nil)
         }
-        await notifications.planifierRappels(objectifML: objectifML, consomméML: consommé)
+        await notifications.planifierRappels(objectifML: objectifML, consomméML: consommé, muetAujourdhui: muet)
     }
 
     /// Prises des `joursHistoire` jours précédents (today exclu), groupées par jour en
@@ -620,7 +725,7 @@ final class HydrationStore {
         try? modelContext.delete(model: DailyGoal.self)
         if profilCompris { try? modelContext.delete(model: UserProfile.self) }
 
-        let defaults = UserDefaults.standard
+        let defaults = défauts
         for clé in Clés.donnéesDeSuivi { defaults.removeObject(forKey: clé) }
         if profilCompris { defaults.removeObject(forKey: Clés.onboardingFait) }
         for prise in externesDuJour { ajouterPierreTombale(prise.id) }
@@ -629,6 +734,7 @@ final class HydrationStore {
         prévisionCache = nil
         prévisionMétéo = nil
         dernierRefresh = nil
+        jourObjectif = nil
         météoIndisponible = false
         rappelsCoupésAujourdhui = false
         étatServices = ÉtatServices()
@@ -748,10 +854,11 @@ final class HydrationStore {
         let entrée = HydrationLog(amountML: prise.amountML, loggedAt: prise.loggedAt, source: "watch",
                                   drinkType: "water", coefficient: 1.0, watchUUID: id)
         modelContext.insert(entrée)
+        amorcerJour()
         // La prise porte l'heure du poignet : elle peut tomber la veille (synchro juste après
         // minuit), auquel cas c'est le `DailyGoal` d'hier qu'il faut resynchroniser.
         propagerChangement(jourTouché: prise.loggedAt)
-        if entrée.effectiveML > 0 { entrée.healthSampleUUID = await healthKit.écrireEau(ml: entrée.effectiveML, date: entrée.loggedAt) }
+        await écrireDansSanté(entrée)
         if let objectif = breakdown?.totalML {
             await planifierSelonPalier(objectifML: objectif)
         }

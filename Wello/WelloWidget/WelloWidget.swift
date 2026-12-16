@@ -22,8 +22,8 @@ struct WelloEntry: TimelineEntry {
         quickAdds: [150, 250, 500], configuré: false)
 }
 
-/// Lit le store partagé et fournit la timeline. Recalculée à la demande (app/intent) et toutes
-/// les ~15 min en filet de sécurité.
+/// Lit le store partagé et fournit la timeline. Recalculée à la demande (app/intent), remise à
+/// zéro à minuit par une entrée programmée, et relue toutes les heures en filet de sécurité.
 struct Provider: TimelineProvider {
     func placeholder(in context: Context) -> WelloEntry { .placeholder }
 
@@ -32,13 +32,22 @@ struct Provider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WelloEntry>) -> Void) {
-        let entry = lireÉtat()
-        let prochain = Calendar.current.date(byAdding: .minute, value: 15, to: .now) ?? .now
-        completion(Timeline(entries: [entry], policy: .after(prochain)))
+        let (entry, socle) = lire()
+        var entries = [entry]
+        let cal = Calendar.current
+        if entry.configuré, let minuit = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: .now)) {
+            entries.append(WelloEntry(date: minuit, progress: WidgetProgress(consomméML: 0, objectifML: socle),
+                                      quickAdds: entry.quickAdds, configuré: true))
+        }
+        let prochain = cal.date(byAdding: .hour, value: 1, to: .now) ?? .now
+        completion(Timeline(entries: entries, policy: .after(prochain)))
     }
 
-    /// Lit l'objectif du jour et somme les prises du jour depuis le store partagé.
-    private func lireÉtat() -> WelloEntry {
+    private func lireÉtat() -> WelloEntry { lire().entry }
+
+    /// Lit l'objectif du jour et somme les prises du jour depuis le store partagé. Renvoie aussi le
+    /// socle de l'objectif, pour l'entrée de minuit.
+    private func lire() -> (entry: WelloEntry, socle: Int) {
         let ctx = ModelContext(WelloShared.partagé)
         let début = Calendar.current.startOfDay(for: .now)
 
@@ -46,15 +55,18 @@ struct Provider: TimelineProvider {
         let consommé = clampedDayTotal(((try? ctx.fetch(logsDesc)) ?? []).reduce(0) { $0 + $1.effectiveML })
 
         let goalDesc = FetchDescriptor<DailyGoal>(predicate: #Predicate { $0.date == début })
-        let goal = try? ctx.fetch(goalDesc).first
+        // App pas encore ouverte aujourd'hui : on affiche l'objectif provisoire (et les boutons)
+        // plutôt que « Ouvre Wello » chaque matin.
+        let goal = (try? ctx.fetch(goalDesc).first) ?? DailyGoal.provisoire(pour: début, dans: ctx)
 
         let quick = ((try? ctx.fetch(FetchDescriptor<UserProfile>()))?.first)?.quickAdds ?? [150, 250, 500]
 
-        return WelloEntry(
+        let entry = WelloEntry(
             date: .now,
             progress: WidgetProgress(consomméML: consommé, objectifML: goal?.totalML ?? 0),
             quickAdds: quick,
             configuré: goal != nil)
+        return (entry, goal?.socleML ?? 0)
     }
 }
 

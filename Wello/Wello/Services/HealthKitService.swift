@@ -94,12 +94,13 @@ final class HealthKitService: HealthKitServicing, @unchecked Sendable {
     ///
     /// Le `completionHandler` de l'observateur DOIT être appelé une fois le travail fini : sinon
     /// HealthKit ralentit puis coupe la livraison pour l'app.
-    func observerEnArrièrePlan(_ surChangement: @escaping @Sendable () async -> Void) {
+    func observerEnArrièrePlan(_ surChangement: @escaping @Sendable (ChangementSanté) async -> Void) {
         guard HKHealthStore.isHealthDataAvailable() else { return }
         // Séances : alimentent le bonus d'activité et le rappel post-séance.
         // Eau/alcool : prises saisies dans une autre app ou au poignet, à importer.
         for type: HKSampleType in [workoutType, waterType, alcoholType] {
             let nom = type.identifier
+            let changement: ChangementSanté = type == workoutType ? .séance : .boisson
             store.enableBackgroundDelivery(for: type, frequency: .hourly) { activée, erreur in
                 // Best-effort : un refus (autorisation, entitlement « Background Delivery » absent)
                 // laisse simplement l'app fonctionner comme avant, au premier plan. Mais c'est
@@ -118,7 +119,7 @@ final class HealthKitService: HealthKitServicing, @unchecked Sendable {
                 }
                 WelloLog.santé.notice("réveil HealthKit sur \(nom, privacy: .public)")
                 Task {
-                    await surChangement()
+                    await surChangement(changement)
                     acquitter()
                 }
             }

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import WelloKit
 
 /// Objectif calculé pour un jour donné (un seul par date, normalisée à minuit).
 @Model
@@ -43,5 +44,27 @@ final class DailyGoal {
         self.totalML = totalML
         self.consumedML = consumedML
         self.calculatedAt = calculatedAt
+    }
+}
+
+extension DailyGoal {
+    /// Part stable de l'objectif : sans activité, météo ni altitude, propres à leur journée.
+    var socleML: Int {
+        min(HydrationCalculator.Constantes.plafondGlobal, max(0, baseML + lifeStageBonusML + renalBonusML
+                                                + bodyBonusML + manualAdjustmentML))
+    }
+
+    /// Objectif provisoire pour `jour`, repris du socle du dernier jour connu. Sert hors de l'app
+    /// (widget, Siri) tant qu'elle n'a pas été ouverte ce jour-là ; `refreshToday` l'affine ensuite.
+    /// Non inséré. `nil` si aucun objectif n'a jamais été calculé.
+    static func provisoire(pour jour: Date, dans ctx: ModelContext) -> DailyGoal? {
+        var dernier = FetchDescriptor<DailyGoal>(predicate: #Predicate { $0.date < jour },
+                                                 sortBy: [SortDescriptor(\.date, order: .reverse)])
+        dernier.fetchLimit = 1
+        guard let d = try? ctx.fetch(dernier).first else { return nil }
+        return DailyGoal(date: jour, baseML: d.baseML, activityBonusML: 0, weatherBonusML: 0,
+                         lifeStageBonusML: d.lifeStageBonusML, renalBonusML: d.renalBonusML,
+                         bodyBonusML: d.bodyBonusML, manualAdjustmentML: d.manualAdjustmentML,
+                         totalML: d.socleML)
     }
 }

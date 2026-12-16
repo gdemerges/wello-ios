@@ -38,6 +38,12 @@ struct WelloApp: App {
         watchSync.onPriseDistante = { [store] prise in
             Task { @MainActor in await store.enregistrerPriseDistante(prise) }
         }
+        // Observation Santé branchée dès l'init : réveillée en arrière-plan, l'app n'affiche aucune
+        // scène, et un `.task` de vue ne s'exécuterait jamais. Au tout premier lancement, c'est
+        // `refreshToday` qui la démarre, une fois l'autorisation demandée.
+        if UserDefaults.standard.bool(forKey: HydrationStore.cléOnboardingFait) {
+            store.démarrerObservationSanté()
+        }
         _store = State(initialValue: store)
         _entitlements = State(initialValue: entitlements)
         _drinks = State(initialValue: DrinkCatalog())
@@ -63,10 +69,6 @@ struct WelloApp: App {
                     WelloLog.app.notice("lancement — Wello \(DiagnosticService.version, privacy: .public)")
                     await entitlements.démarrer()
                     theme.enforceEntitlement(unlocked: entitlements.isUnlocked(.themes))
-                    // Séances et prises d'eau externes réveillent l'app même fermée : l'objectif,
-                    // les rappels, le widget et la Live Activity suivent une séance du soir sans
-                    // attendre la prochaine ouverture. (Ré)enregistré à chaque lancement.
-                    store.démarrerObservationSanté()
                 }
         }
         .modelContainer(container)

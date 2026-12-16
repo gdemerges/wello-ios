@@ -21,8 +21,11 @@ struct AddWaterIntent: AppIntent {
     init(amountML: Int) { self.amountML = amountML }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
+        // Base momentanément inaccessible : échouer franchement plutôt que d'annoncer une prise perdue.
+        guard WelloShared.estPersistant else { throw CocoaError(.fileReadNoPermission) }
         let ctx = ModelContext(WelloShared.partagé)
-        ctx.insert(HydrationLog(amountML: amountML, source: "app",
+        // L'extension n'a pas accès à Santé : la source « widget » signale à l'app de l'y écrire.
+        ctx.insert(HydrationLog(amountML: amountML, source: "widget",
                                 drinkType: "water", coefficient: 1.0))
         try ctx.save()
         WidgetCenter.shared.reloadAllTimelines()
@@ -38,10 +41,14 @@ struct AddWaterIntent: AppIntent {
         // et les analyses) : cet intent écrit hors de l'app, c'est à lui de la maintenir — sinon
         // l'historique afficherait un « bu » d'avant la prise jusqu'au prochain recalcul complet.
         let jour = FetchDescriptor<DailyGoal>(predicate: #Predicate { $0.date == début })
-        if let goal = try? ctx.fetch(jour).first, goal.consumedML != total {
+        if let goal = try? ctx.fetch(jour).first {
             goal.consumedML = total
-            try? ctx.save()
+        } else if let provisoire = DailyGoal.provisoire(pour: début, dans: ctx) {
+            // App pas encore ouverte aujourd'hui : sans objectif, ce jour manquerait à l'historique.
+            provisoire.consumedML = total
+            ctx.insert(provisoire)
         }
+        try? ctx.save()
 
         let litres = Double(total) / 1000
         return .result(dialog: "\(amountML) ml ajoutés — tu en es à \(litres.formatted(.number.precision(.fractionLength(1)))) L aujourd'hui. 💧")

@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import SwiftData
 import StoreKit
@@ -126,6 +127,11 @@ struct MainView: View {
                 }
             }
             .task { await store.refreshToday() }
+            // Minuit passé app ouverte : nouvel objectif, compteur à zéro.
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+                .receive(on: DispatchQueue.main)) { _ in
+                Task { await store.refreshToday() }
+            }
             // Bascule de jour / retour au premier plan : on recalcule l'objectif et le consommé.
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await store.refreshToday() } }

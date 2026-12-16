@@ -50,6 +50,11 @@ public struct AdaptiveReminderPlanner: Sendable {
     /// Nombre maximal de rappels adaptatifs par jour.
     public static let plafondParJour = 6
 
+    /// Éveil nocturne au-delà duquel deux phases de sommeil ne forment plus la même nuit.
+    static let éveilNocturneMax: TimeInterval = 2 * 3600
+    /// Durée sous laquelle un bloc de sommeil est une sieste, pas une nuit.
+    static let duréeNuitMin: TimeInterval = 3 * 3600
+
     public init() {}
 
     /// Vrai si l'historique contient assez de jours non vides pour apprendre.
@@ -74,15 +79,35 @@ public struct AdaptiveReminderPlanner: Sendable {
         return FenêtreÉveil(réveilMin: réveil, coucherMin: coucher)
     }
 
-    /// Fenêtre d'éveil déduite du sommeil : réveil = médiane des fins de sommeil (matin),
-    /// coucher = médiane des débuts de sommeil (soir). `nil` si aucune période.
+    /// Fenêtre d'éveil déduite du sommeil : réveil = médiane des fins de **nuit**, coucher = médiane
+    /// des débuts de nuit. L'Apple Watch découpe une nuit en dizaines de phases (léger, profond,
+    /// paradoxal) : elles sont d'abord réunies, sinon la médiane tomberait au milieu de la nuit.
+    /// `nil` si aucune nuit exploitable.
     public func fenêtreDepuisSommeil(_ périodes: [PériodeSommeil],
                                      calendar: Calendar = .current) -> FenêtreÉveil? {
-        guard !périodes.isEmpty else { return nil }
-        let fins = périodes.map { Self.minuteDuJour($0.fin, calendar) }
-        let débuts = périodes.map { Self.minuteDuJour($0.début, calendar) }
+        let nuits = Self.nuits(périodes)
+        guard !nuits.isEmpty else { return nil }
+        let fins = nuits.map { Self.minuteDuJour($0.fin, calendar) }
+        // Un coucher après minuit (0 h 30) prolonge la veille : 24 h 30, pas 0 h 30.
+        let débuts = nuits.map { n -> Int in
+            let m = Self.minuteDuJour(n.début, calendar)
+            return m < 12 * 60 ? m + 24 * 60 : m
+        }
         return FenêtreÉveil(réveilMin: Self.clampRéveil(médiane(fins)),
                             coucherMin: Self.clampCoucher(médiane(débuts)))
+    }
+
+    /// Réunit les phases de sommeil séparées de moins de `éveilNocturneMax`, puis écarte les siestes.
+    static func nuits(_ périodes: [PériodeSommeil]) -> [PériodeSommeil] {
+        var blocs: [PériodeSommeil] = []
+        for p in périodes.sorted(by: { $0.début < $1.début }) {
+            if let dernier = blocs.last, p.début.timeIntervalSince(dernier.fin) <= éveilNocturneMax {
+                blocs[blocs.count - 1] = PériodeSommeil(début: dernier.début, fin: max(dernier.fin, p.fin))
+            } else {
+                blocs.append(p)
+            }
+        }
+        return blocs.filter { $0.fin.timeIntervalSince($0.début) >= duréeNuitMin }
     }
 
     /// Heures de rappel pour aujourd'hui, déduites des trous d'hydratation récurrents.
@@ -92,6 +117,17 @@ public struct AdaptiveReminderPlanner: Sendable {
                             now: Date, objectifAtteint: Bool,
                             calendar: Calendar = .current) -> [Date] {
         guard !objectifAtteint else { return [] }
+        // Conversion en Date d'aujourd'hui, filtrée aux heures strictement futures.
+        let débutJour = calendar.startOfDay(for: now)
+        return minutesHabituelles(historique: historique, fenêtre: fenêtre).compactMap { m in
+            guard let d = calendar.date(byAdding: .minute, value: m, to: débutJour), d > now else { return nil }
+            return d
+        }
+    }
+
+    /// Minutes de rappel d'une journée type (triées, espacées, plafonnées), indépendantes du jour
+    /// courant : elles servent aussi à programmer les jours suivants.
+    public func minutesHabituelles(historique: [JourDePrises], fenêtre: FenêtreÉveil) -> [Int] {
         let nbJours = historique.count
         guard nbJours > 0 else { return [] }
 
@@ -131,13 +167,7 @@ public struct AdaptiveReminderPlanner: Sendable {
             planJournée.append(m)
             if planJournée.count >= Self.plafondParJour { break }
         }
-
-        // 4. Conversion en Date d'aujourd'hui, filtré aux heures strictement futures.
-        let débutJour = calendar.startOfDay(for: now)
-        return planJournée.compactMap { m in
-            guard let d = calendar.date(byAdding: .minute, value: m, to: débutJour), d > now else { return nil }
-            return d
-        }
+        return planJournée
     }
 
     /// Minutes depuis minuit d'une date dans le calendrier donné.
@@ -149,6 +179,25 @@ public struct AdaptiveReminderPlanner: Sendable {
     // Bornes de sécurité pour ne jamais rappeler en pleine nuit.
     static func clampRéveil(_ m: Int) -> Int { min(max(m, 240), 660) }    // 4:00–11:00
     static func clampCoucher(_ m: Int) -> Int { min(max(m, 1080), 1410) } // 18:00–23:30
+}
+
+/// Rappels des jours **suivants**. Programmés d'avance, ils survivent à une journée où l'app n'est
+/// pas ouverte : sans eux, un objectif atteint (ou une coupure « pour aujourd'hui ») éteignait tous
+/// les rappels jusqu'à la prochaine ouverture.
+public enum RappelsÀVenir {
+    /// Jours programmés d'avance. Borné : iOS ne garde que 64 notifications en attente par app, et
+    /// une app délaissée une semaine n'a plus à insister.
+    public static let horizonJours = 7
+
+    /// Dates aux `minutes` données pour J+1…J+`jours`, groupées par jour dans l'ordre.
+    public static func dates(minutes: [Int], après now: Date, jours: Int = horizonJours,
+                             calendar: Calendar = .current) -> [[Date]] {
+        let débutJour = calendar.startOfDay(for: now)
+        return (1...max(1, jours)).compactMap { j in
+            guard let jour = calendar.date(byAdding: .day, value: j, to: débutJour) else { return nil }
+            return minutes.compactMap { calendar.date(bySettingHour: $0 / 60, minute: $0 % 60, second: 0, of: jour) }
+        }
+    }
 }
 
 /// Percentile par rang le plus proche (p ∈ 0...100), sur une liste non vide.

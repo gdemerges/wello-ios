@@ -34,10 +34,14 @@ struct HydrationStoreTests {
     private func store(_ ctx: ModelContext,
                        healthKit: HealthKitServicing = MockHealthKitService(),
                        weather: WeatherServicing = MockWeatherService(),
+                       notifications: NotificationServicing = MockNotificationService(),
                        adaptatif: Bool = false) -> HydrationStore {
         HydrationStore(modelContext: ctx, healthKit: healthKit, weather: weather,
-                       location: MockLocationService(), notifications: MockNotificationService(),
-                       watchSync: MockWatchSync(), rappelsAdaptatifsDébloqués: { adaptatif })
+                       location: MockLocationService(), notifications: notifications,
+                       watchSync: MockWatchSync(),
+                       // Suite jetable : les caches (météo…) ne fuient pas d'un test à l'autre.
+                       défauts: UserDefaults(suiteName: "tests.\(UUID().uuidString)")!,
+                       rappelsAdaptatifsDébloqués: { adaptatif })
     }
 
     /// Store dont l'objectif ne dépend que de la base EFSA (activité 0, pas de météo) → déterministe.
@@ -144,7 +148,7 @@ struct HydrationStoreTests {
         func dernierWorkoutTerminé() async -> Date? { nil }
         func périodesSommeil(depuis date: Date) async -> [PériodeSommeil] { [] }
         func supprimerToutesNosPrisesEau() async {}
-        func observerEnArrièrePlan(_ surChangement: @escaping @Sendable () async -> Void) {}
+        func observerEnArrièrePlan(_ surChangement: @escaping @Sendable (ChangementSanté) async -> Void) {}
     }
 
     @Test func importHealthKitDédupliquéParUUID() async {
@@ -238,5 +242,133 @@ struct HydrationStoreTests {
         ctx.insert(HydrationLog(amountML: 400))
         let s = storeBaseSeule(ctx, sexe: .homme)
         #expect(s.consomméAujourdhui == 400)
+    }
+
+    // MARK: Objectif provisoire
+
+    /// Premier lancement du jour : un objectif existe avant toute réponse de Santé ou de la météo.
+    @Test func uneprisePoseUnObjectifProvisoire() async {
+        let ctx = contexteVierge()
+        let s = storeBaseSeule(ctx, sexe: .homme)
+        await s.log(ml: 250)                                         // aucun refreshToday
+        #expect(s.breakdown?.totalML == 2000)
+        #expect(goal(ctx)?.consumedML == 250)
+    }
+
+    /// Hors de l'app, l'objectif repart du socle du dernier jour, sans ses bonus du moment.
+    @Test func objectifProvisoireSansBonusDeLaVeille() {
+        let ctx = contexteVierge()
+        let jour = Calendar.current.startOfDay(for: .now)
+        #expect(DailyGoal.provisoire(pour: jour, dans: ctx) == nil)
+        ctx.insert(DailyGoal(date: Calendar.current.date(byAdding: .day, value: -1, to: jour)!,
+                             baseML: 1600, activityBonusML: 400, weatherBonusML: 300,
+                             lifeStageBonusML: 700, totalML: 3000, consumedML: 2500))
+        let p = DailyGoal.provisoire(pour: jour, dans: ctx)
+        #expect(p?.totalML == 2300)
+        #expect(p?.consumedML == 0)
+    }
+
+    // MARK: Écriture dans Santé
+
+    /// HealthKit espion : compte les écritures et les suppressions.
+    private final class HKEspion: HealthKitServicing, @unchecked Sendable {
+        var écrits: [Int] = []
+        var supprimés: [UUID] = []
+        var pendantÉcriture: (@MainActor () async -> Void)?
+        func requestAuthorization() async {}
+        func énergieActiveDuJour() async -> Double { 0 }
+        func écrireEau(ml: Int, date: Date) async -> UUID? {
+            écrits.append(ml)
+            await pendantÉcriture?()
+            return UUID()
+        }
+        func supprimerEau(uuid: UUID?, ml: Int, date: Date) async { if let uuid { supprimés.append(uuid) } }
+        func prisesEauExternes(depuis date: Date) async -> [PriseEauExterne] { [] }
+        func dernierWorkoutTerminé() async -> Date? { nil }
+        func périodesSommeil(depuis date: Date) async -> [PériodeSommeil] { [] }
+        func supprimerToutesNosPrisesEau() async {}
+        func observerEnArrièrePlan(_ surChangement: @escaping @Sendable (ChangementSanté) async -> Void) {}
+    }
+
+    @Test func priseDuWidgetÉcriteUneSeuleFoisDansSanté() async {
+        let ctx = contexteVierge()
+        ctx.insert(HydrationLog(amountML: 250, source: "widget"))
+        ctx.insert(HydrationLog(amountML: 500, source: "app"))       // ancienne prise : déjà écrite
+        let hk = HKEspion()
+        let s = store(ctx, healthKit: hk)
+        s.profilCourant().sexe = .homme
+        await s.refreshToday(force: true)
+        await s.refreshToday(force: true)
+        #expect(hk.écrits == [250])
+    }
+
+    @Test func annulerPendantLÉcritureNeLaissePasDOrphelin() async {
+        let ctx = contexteVierge()
+        let hk = HKEspion()
+        let s = store(ctx, healthKit: hk)
+        s.profilCourant().sexe = .homme
+        hk.pendantÉcriture = { await s.annulerDernièrePrise(); try? ctx.save() }
+        await s.log(ml: 250)
+        #expect(logs(ctx).isEmpty)
+        #expect(hk.supprimés.count == 1)
+    }
+
+    // MARK: Rappels
+
+    private final class NotifsEspion: NotificationServicing, @unchecked Sendable {
+        var muets: [Bool] = []
+        func requestAuthorization() async -> Bool { true }
+        func autorisationAccordée() async -> Bool { true }
+        func planifierRappels(objectifML: Int, consomméML: Int, muetAujourdhui: Bool) async { muets.append(muetAujourdhui) }
+        func planifierRappelsAdaptatifs(auxHeures heures: [Date], minutesSuivantes: [Int], objectifML: Int,
+                                        consomméML: Int, fenêtre: FenêtreÉveil) async {}
+        func programmerBilanHebdomadaire() async {}
+        func programmerRappelPostSéance() async {}
+        func programmerSnooze() async {}
+        func annulerTout() async {}
+        func désactiverPourLaJournée() async {}
+    }
+
+    /// Couper « pour aujourd'hui » ne doit pas éteindre les rappels des jours suivants.
+    @Test func couperAujourdhuiReposeLesJoursSuivants() async {
+        let ctx = contexteVierge()
+        let notifs = NotifsEspion()
+        let s = store(ctx, notifications: notifs)
+        s.profilCourant().sexe = .homme
+        await s.refreshToday(force: true)
+        await s.couperRappelsAujourdhui()
+        #expect(notifs.muets == [false, true])
+    }
+
+    // MARK: Droit Wello+
+
+    private func entitlements(_ transactions: [ValiditéDroit.Transaction]) async -> EntitlementStatus {
+        UserDefaults.standard.set("plus", forKey: "wello.premium.status")
+        defer { UserDefaults.standard.removeObject(forKey: "wello.premium.status") }
+        let e = EntitlementStore(store: MockStoreService(statut: .free, transactions: transactions))
+        await e.réévaluer()
+        return e.status
+    }
+
+    @Test func abonnementExpiréVerrouille() async {
+        #expect(await entitlements([.init(expiration: .now.addingTimeInterval(-5 * 86400), révocation: nil)]) == .free)
+        #expect(await entitlements([]) == .plus)                     // scan vide : on ne verrouille pas
+    }
+
+    // MARK: Base partagée
+
+    @Test func seuleUneCorruptionProuvéeÉcarteLaBase() throws {
+        let dossier = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dossier) }
+        let saine = dossier.appendingPathComponent("saine.store")
+        let c = try ModelContainer(for: UserProfile.self, DailyGoal.self, HydrationLog.self,
+                                   configurations: ModelConfiguration(url: saine))
+        let ctx = ModelContext(c); ctx.insert(HydrationLog(amountML: 250)); try ctx.save()
+        #expect(!WelloShared.estCorrompu(saine))
+        #expect(!WelloShared.estCorrompu(dossier.appendingPathComponent("absente.store")))
+        let abîmée = dossier.appendingPathComponent("abimee.store")
+        try Data(repeating: 0x41, count: 8192).write(to: abîmée)
+        #expect(WelloShared.estCorrompu(abîmée))
     }
 }

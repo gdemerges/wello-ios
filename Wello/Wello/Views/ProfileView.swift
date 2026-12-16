@@ -279,7 +279,9 @@ struct ProfileView: View {
                                 // Désactivation immédiate : on annule les rappels déjà programmés
                                 // (sans poser la coupure « pour aujourd'hui », qui bloquerait une
                                 // réactivation le jour même).
-                                if !actif { Task { await store.annulerRappelsProgrammés() } }
+                                // Réactivation : le recalcul repose aussitôt les rappels.
+                                if actif { store.demanderRecalcul() }
+                                else { Task { await store.annulerRappelsProgrammés() } }
                             })) {
                             label("Rappels intelligents", nil, icon: "bell.fill", teinte: WelloTheme.accentDeep)
                         }

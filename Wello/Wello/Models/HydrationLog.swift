@@ -7,7 +7,8 @@ import WelloKit
 final class HydrationLog {
     var amountML: Int
     var loggedAt: Date
-    /// Provenance : "app" (saisie dans Wello) ou "healthkit" (importée).
+    /// Provenance : "app" (saisie dans Wello), "watch", "healthkit" (importée) ou
+    /// "widget" (widget, Siri, Centre de contrôle : écrite dans Santé par l'app à son réveil suivant).
     var source: String
     /// UUID de l'échantillon HealthKit d'origine, pour les prises importées (dédup).
     /// nil pour les prises saisies dans Wello.

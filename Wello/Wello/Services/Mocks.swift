@@ -13,7 +13,7 @@ struct MockHealthKitService: HealthKitServicing {
     var périodesSommeilMock: [PériodeSommeil] = []
     func périodesSommeil(depuis date: Date) async -> [PériodeSommeil] { périodesSommeilMock }
     func supprimerToutesNosPrisesEau() async {}
-    func observerEnArrièrePlan(_ surChangement: @escaping @Sendable () async -> Void) {}
+    func observerEnArrièrePlan(_ surChangement: @escaping @Sendable (ChangementSanté) async -> Void) {}
 }
 
 struct MockWeatherService: WeatherServicing {
@@ -44,8 +44,8 @@ struct MockWatchSync: WatchSyncing {
 struct MockNotificationService: NotificationServicing {
     func requestAuthorization() async -> Bool { true }
     func autorisationAccordée() async -> Bool { true }
-    func planifierRappels(objectifML: Int, consomméML: Int) async {}
-    func planifierRappelsAdaptatifs(auxHeures heures: [Date], objectifML: Int,
+    func planifierRappels(objectifML: Int, consomméML: Int, muetAujourdhui: Bool) async {}
+    func planifierRappelsAdaptatifs(auxHeures heures: [Date], minutesSuivantes: [Int], objectifML: Int,
                                     consomméML: Int, fenêtre: FenêtreÉveil) async {}
     func programmerBilanHebdomadaire() async {}
     func programmerRappelPostSéance() async {}

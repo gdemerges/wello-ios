@@ -66,6 +66,49 @@ struct AdaptiveRemindersTests {
         #expect(planner.fenêtreDepuisSommeil([], calendar: .current) == nil)
     }
 
+    /// 14 nuits découpées en phases de 30 min, comme les écrit l'Apple Watch.
+    private func nuitsParPhases(_ cal: Calendar, début h: Int, minute: Int = 0) -> [PériodeSommeil] {
+        (0..<14).flatMap { n -> [PériodeSommeil] in
+            let coucher = cal.date(from: DateComponents(year: 2026, month: 6, day: 1 + n, hour: h, minute: minute))!
+            return (0..<16).map { k in
+                let d = coucher.addingTimeInterval(Double(k) * 1800)
+                return PériodeSommeil(début: d, fin: d.addingTimeInterval(1800))
+            }
+        }
+    }
+
+    @Test("fenêtre sommeil : les phases d'une nuit sont réunies (23 h – 7 h)")
+    func fenêtreSommeilParPhases() {
+        let cal = calTest()
+        let f = planner.fenêtreDepuisSommeil(nuitsParPhases(cal, début: 23), calendar: cal)
+        #expect(f == FenêtreÉveil(réveilMin: 7 * 60, coucherMin: 23 * 60))
+    }
+
+    @Test("fenêtre sommeil : un coucher après minuit reste un coucher tardif")
+    func fenêtreSommeilAprèsMinuit() {
+        let cal = calTest()
+        let f = planner.fenêtreDepuisSommeil(nuitsParPhases(cal, début: 0, minute: 30), calendar: cal)
+        #expect(f == FenêtreÉveil(réveilMin: 8 * 60 + 30, coucherMin: 23 * 60 + 30))   // borné à 23 h 30
+    }
+
+    @Test("fenêtre sommeil : une sieste seule ne fait pas une nuit")
+    func fenêtreSommeilSieste() {
+        let cal = calTest()
+        let d = cal.date(from: DateComponents(year: 2026, month: 6, day: 1, hour: 14))!
+        #expect(planner.fenêtreDepuisSommeil([PériodeSommeil(début: d, fin: d.addingTimeInterval(3600))],
+                                             calendar: cal) == nil)
+    }
+
+    @Test("jours suivants : 7 jours programmés, aucun aujourd'hui")
+    func rappelsÀVenir() {
+        let cal = calTest()
+        let now = aujourdhui(cal, 10, 0)
+        let jours = RappelsÀVenir.dates(minutes: [14 * 60, 17 * 60], après: now, calendar: cal)
+        #expect(jours.count == 7)
+        #expect(jours.allSatisfy { $0.count == 2 })
+        #expect(jours.first?.first == cal.date(from: DateComponents(year: 2026, month: 6, day: 9, hour: 14)))
+    }
+
     // Calendrier + fabrique de Date pour les tests de plan.
     private func calTest() -> Calendar {
         var c = Calendar(identifier: .gregorian)
