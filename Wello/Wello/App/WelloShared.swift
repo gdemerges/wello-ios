@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import SQLite3
 
 /// Configuration partagée entre l'app et l'extension widget : identifiant d'App Group et
 /// fabrique du `ModelContainer` pointant vers un store unique dans le conteneur d'App Group.
@@ -21,28 +22,62 @@ enum WelloShared {
         URL.applicationSupportDirectory.appendingPathComponent("default.store")
     }
 
-    /// Conteneur du process, construit une seule fois. Ouvrir un `ModelContainer` résout l'App
-    /// Group, contrôle la migration et ouvre le store SQLite : l'extension widget le refaisait à
-    /// chaque `getSnapshot`/`getTimeline`, sous un budget mémoire et temps serré. Une instance
-    /// unique aussi par correction : deux conteneurs sur le même fichier se marcheraient dessus.
-    static let partagé: ModelContainer = makeModelContainer()
+    private static let verrou = NSLock()
+    private static var ouvert: ModelContainer?
 
-    /// Construit le `ModelContainer` partagé, après migration éventuelle du store local.
-    /// Robuste au store corrompu : plutôt que de crasher au lancement (données sans sauvegarde
-    /// cloud), on écarte le store fautif (renommé, donc récupérable) et on repart neuf ; en tout
-    /// dernier recours, un store en mémoire garde l'app utilisable. Sans App Group résolu (canvas
-    /// de preview Xcode), démarre directement en mémoire.
-    private static func makeModelContainer() -> ModelContainer {
-        if let url = sharedStoreURL {
-            migrerStoreSiNécessaire(storeURL: url)
-            // 1. Ouverture normale.
-            if let c = try? conteneur(ModelConfiguration(url: url)) { return c }
-            // 2. Store illisible/corrompu : on l'écarte et on retente sur un store neuf.
-            écarterStoreCorrompu(url)
-            if let c = try? conteneur(ModelConfiguration(url: url)) { return c }
+    /// Conteneur du process. Ouvrir un `ModelContainer` résout l'App Group, contrôle la migration et
+    /// ouvre le store SQLite : l'extension widget le refaisait à chaque `getSnapshot`/`getTimeline`,
+    /// sous un budget mémoire et temps serré. Une instance unique aussi par correction : deux
+    /// conteneurs sur le même fichier se marcheraient dessus. Seule une ouverture **réussie** est
+    /// retenue : un repli en mémoire est retenté à l'accès suivant (appareil déverrouillé entre-temps).
+    static var partagé: ModelContainer {
+        verrou.lock()
+        defer { verrou.unlock() }
+        if let ouvert { return ouvert }
+        if let persistant = ouvrirPersistant() {
+            ouvert = persistant
+            return persistant
         }
-        // 3. Dernier recours : en mémoire (données de session ; l'app reste pleinement utilisable).
+        // Dernier recours : en mémoire (l'app reste utilisable, la base n'est pas touchée).
         return try! conteneur(ModelConfiguration(isStoredInMemoryOnly: true))
+    }
+
+    /// Faux si la base n'a pas pu être ouverte : une écriture serait perdue avec le process.
+    static var estPersistant: Bool {
+        _ = partagé
+        verrou.lock()
+        defer { verrou.unlock() }
+        return ouvert != nil
+    }
+
+    /// Ouvre le store partagé, après migration éventuelle du store local. `nil` sans App Group
+    /// (canvas de preview Xcode) ou si la base est momentanément inaccessible.
+    ///
+    /// Un échec d'ouverture n'est pas une corruption : appareil jamais déverrouillé depuis son
+    /// démarrage, verrou SQLite, disque plein… Le store n'est écarté (renommé, donc récupérable) que
+    /// si SQLite le déclare lui-même corrompu, et jamais depuis une extension.
+    private static func ouvrirPersistant() -> ModelContainer? {
+        guard let url = sharedStoreURL else { return nil }
+        migrerStoreSiNécessaire(storeURL: url)
+        if let c = try? conteneur(ModelConfiguration(url: url)) { return c }
+        guard Bundle.main.bundleURL.pathExtension != "appex", estCorrompu(url) else { return nil }
+        écarterStoreCorrompu(url)
+        return try? conteneur(ModelConfiguration(url: url))
+    }
+
+    /// Verdict de SQLite sur le fichier : vrai seulement si la corruption est **établie**.
+    static func estCorrompu(_ url: URL) -> Bool {
+        var db: OpaquePointer?
+        defer { sqlite3_close(db) }
+        guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return false }
+        var requête: OpaquePointer?
+        defer { sqlite3_finalize(requête) }
+        func prouvée(_ code: Int32) -> Bool { code == SQLITE_CORRUPT || code == SQLITE_NOTADB }
+        let préparation = sqlite3_prepare_v2(db, "PRAGMA quick_check(1)", -1, &requête, nil)
+        guard préparation == SQLITE_OK else { return prouvée(préparation) }
+        let lecture = sqlite3_step(requête)
+        guard lecture == SQLITE_ROW, let texte = sqlite3_column_text(requête, 0) else { return prouvée(lecture) }
+        return String(cString: texte) != "ok"
     }
 
     private static func conteneur(_ config: ModelConfiguration) throws -> ModelContainer {
