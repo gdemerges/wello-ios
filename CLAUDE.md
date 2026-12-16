@@ -67,7 +67,8 @@ Lier le package local `WelloKit` au target, capability HealthKit, et clés Info.
 `NSHealthShareUsageDescription`, `NSHealthUpdateUsageDescription`,
 `NSLocationWhenInUseUsageDescription`. Détails dans le README.
 Rafraîchissement en arrière-plan : cocher **Background Delivery** sous la capability HealthKit
-(entitlement `com.apple.developer.healthkit.background-delivery`) sur la cible app iPhone.
+(entitlement `com.apple.developer.healthkit.background-delivery`, déjà dans `Wello.entitlements` ;
+vérifier que le profil de provisioning l'inclut) sur la cible app iPhone.
 Sans ça, `HealthKitService.observerEnArrièrePlan` s'exécute sans effet — l'app fonctionne comme
 avant (recalcul à l'ouverture), mais une séance du soir ne relève plus l'objectif toute seule.
 Cible WidgetExtension `WelloWidget` : membership des 3 `@Model` + `WelloShared.swift`, lien WelloKit,
@@ -105,7 +106,9 @@ exigent d'ajouter les assets `AppIcon-Aurore/-Menthe/-Crepuscule` + de déclarer
 Localisation : langue de base **fr** + **7 langues** traduites (en, es, de, it, pt-BR, ja, zh-Hans).
 `knownRegions` (pbxproj) contient les 8 régions. Étape manuelle : ajouter `Wello/Wello/Localizable.xcstrings`
 au target app (Target Membership), puis un build extrait automatiquement les nouvelles clés manquantes.
-Le catalogue (343 clés) est **entièrement traduit** dans les 7 langues (la clé vide `""` est ignorée). Les littéraux SwiftUI sont des `LocalizedStringKey` (aucun `String(localized:)` requis).
+Le catalogue (387 clés) est **entièrement traduit** dans les 7 langues (la clé vide `""` est ignorée). Les littéraux SwiftUI sont des `LocalizedStringKey` (aucun `String(localized:)` requis) — mais un paramètre `String` affiché par `Text(variable)` ou une chaîne
+interpolée dans une autre ne sont **jamais** traduits : typer `LocalizedStringKey`, phrases entières.
+Les phrases Siri ont leur catalogue : `Wello/Wello/AppShortcuts.xcstrings`.
 Les extensions ont **leur propre catalogue** (bundle séparé : le catalogue app ne les couvre pas) :
 `WelloWidget/`, `WelloWatch Watch App/` et `WelloWatchWidget/Localizable.xcstrings` (dossiers
 synchronisés → rattachés automatiquement). Une chaîne ajoutée dans une extension va dans SON catalogue.

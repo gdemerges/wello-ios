@@ -143,13 +143,25 @@ series, widgets, Watch, and Live Activity. Consequences:
 - History and Analytics load **no** intake entries to plot their days — their render cost
   no longer depends on account age;
 - any write made outside the app must maintain the invariant itself: `AddWaterIntent`
-  (widget, Siri, Action Button) updates the day's `DailyGoal` after inserting a log;
+  (widget, Siri, Action Button) updates the day's `DailyGoal` after inserting a log, creating
+  a provisional one (stable part of the last known goal) if the app wasn't opened that day.
+  It tags the entry `source = "widget"`, since the extension can't reach HealthKit: the app
+  writes those entries to Health on its next wake-up;
 - intake `@Query`s stay bounded by predicate (the displayed day, 30 days for analytics);
   only the CSV export loads the full history, on demand.
 
 The `ModelContainer` is a single instance per process (`WelloShared.partagé`): opening it
 resolves the App Group, handles migration, and opens SQLite — the widget extension used to
-redo this on every timeline.
+redo this on every timeline. If the store can't be opened (device still locked, disk full), the
+process falls back to memory without touching the file; it is set aside only when SQLite itself
+reports corruption, and never from an extension.
+
+## Reminders
+
+Fixed (2 pm / 5 pm) or adaptive (Wello+, learned from sleep and intake habits; sleep stages are
+merged into nights first). Today's reminders are contextual and stop once the goal is reached or
+muted; generic ones are always scheduled for the **next 7 days**, so a day without opening the
+app — or muting "for today" — never silences the following ones.
 
 ## Monetization — Wello+
 
@@ -157,13 +169,17 @@ Two StoreKit products, granted by either one being active: an auto-renewable ann
 subscription (`com.wello.plus.annual`, 7-day free trial) and a lifetime non-consumable
 (`com.wello.plus.lifetime`). `EntitlementStore` exposes a single source of truth
 (`isUnlocked(_:)` per feature) consumed by the paywall and gated screens; `Wello.storekit`
-mirrors both products for local testing. Wello+ unlocks: unlimited history, CSV export,
+mirrors both products for local testing. StoreKit emits nothing when a subscription expires, so
+the entitlement is re-evaluated at launch and on foreground, and revoked only when known
+transactions prove it is over (2-day offline tolerance). Wello+ unlocks: unlimited history, CSV export,
 advanced goal tuning (build, manual adjustment, effort/heat sensitivities), alternate app
 icons and colored themes.
 
 ## Themes
 
-Color themes are pure SwiftUI (no manual step). Alternate app icons require the
+Color themes are pure SwiftUI (no manual step) and extend to widgets (via the App Group), the
+Live Activity, and the Watch app. Each palette carries text tints with a ≥ 4.5:1 contrast, checked
+by a WelloKit test. Alternate app icons require the
 `AppIcon-*` asset catalogs plus `CFBundleIcons`/`CFBundleAlternateIcons` declared in the
 target's Info.plist — see `docs/superpowers/specs/2026-06-18-wello-themes-design.md`.
 
@@ -214,9 +230,10 @@ Standalone Watch app: progress gauge + quick water add on the wrist, usable offl
 pushes the day's goal/consumed total (coalesced mirror, `updateApplicationContext`); the
 Watch queues its own intake entries (`transferUserInfo`, guaranteed delivery) and sends
 them to the iPhone, the **sole HealthKit writer** (deduplicated by `watchUUID`, no double
-counting). The Watch reads active energy (HealthKit) to raise the goal's "activity" share
+counting). Undoing on the wrist is forwarded too, and works after acknowledgement. The Watch reads
+**workout** energy (HealthKit, same rule as the iPhone) to raise the goal's "activity" share
 mid-workout, even without the iPhone nearby. Consumption reconciliation (`consumed = iPhone
-total + unacknowledged local entries`) is pure logic tested in WelloKit
+total + unacknowledged local entries − undone ones`, for the current day only) is pure logic tested in WelloKit
 (`ÉtatHydratationWatch`).
 
 **Watch face complication**: a separate WidgetKit watchOS extension (`WelloWatchWidget`)
