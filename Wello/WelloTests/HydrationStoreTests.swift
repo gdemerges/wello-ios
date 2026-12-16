@@ -351,8 +351,11 @@ struct HydrationStoreTests {
     }
 
     @Test func abonnementExpiréVerrouille() async {
-        #expect(await entitlements([.init(expiration: .now.addingTimeInterval(-5 * 86400), révocation: nil)]) == .free)
-        #expect(await entitlements([]) == .plus)                     // scan vide : on ne verrouille pas
+        let ilYA5Jours = Date.now.addingTimeInterval(-5.0 * 86_400.0)
+        let expiré = await entitlements([ValiditéDroit.Transaction(expiration: ilYA5Jours, révocation: nil)])
+        #expect(expiré == .free)
+        let scanVide = await entitlements([])
+        #expect(scanVide == .plus)                                   // on ne verrouille pas
     }
 
     // MARK: Base partagée
