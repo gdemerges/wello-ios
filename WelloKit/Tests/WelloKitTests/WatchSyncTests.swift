@@ -60,7 +60,8 @@ struct WatchSyncTests {
             objectifML: 2300, consomméML: 1200, quickAdds: [150, 250, 500], configuré: true,
             sexeRaw: "homme", etatPhysioRaw: nil, renalBonusML: 0,
             activitySensitivity: 1.0, weatherSensitivity: 1.0, manualAdjustmentML: 0,
-            acquittés: [UUID(), UUID()], générémLe: Date(timeIntervalSince1970: 1_700_000_000))
+            acquittés: [UUID(), UUID()], générémLe: Date(timeIntervalSince1970: 1_700_000_000),
+            bodyWeightKg: 82, themeRaw: "menthe")
         let décodé = WatchSyncSnapshot(dictionnaire: s.dictionnaire())
         #expect(décodé == s)
     }
@@ -81,5 +82,13 @@ struct WatchSyncTests {
     @Test("WatchSyncSnapshot : dictionnaire incomplet → nil")
     func snapshotInvalide() {
         #expect(WatchSyncSnapshot(dictionnaire: ["objectifML": 2000]) == nil)
+    }
+
+    @Test("AnnulationWatch : round-trip, et jamais confondue avec une prise")
+    func annulation() {
+        let a = AnnulationWatch(id: UUID())
+        #expect(AnnulationWatch(dictionnaire: a.dictionnaire()) == a)
+        #expect(PriseWatch(dictionnaire: a.dictionnaire()) == nil)
+        #expect(AnnulationWatch(dictionnaire: PriseWatch(amountML: 250).dictionnaire()) == nil)
     }
 }

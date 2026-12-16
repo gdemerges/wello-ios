@@ -29,8 +29,11 @@ final class WatchStore {
     var configuré: Bool { état.configuré }
     var progress: WidgetProgress { état.progress }
     var quickAdds: [Int] { état.quickAdds }
+    var peutAnnuler: Bool { état.peutAnnuler }
+    var thème: AppTheme { état.snapshot?.themeRaw.flatMap(AppTheme.init(rawValue:)) ?? .glacier }
 
-    /// Demande l'accès HealthKit et lit l'énergie active (recalcul autonome de l'objectif).
+    /// Demande l'accès HealthKit et lit l'énergie des séances (recalcul autonome de l'objectif).
+    /// Rappelé à chaque retour au premier plan : le jour a pu changer.
     /// Renvoie aussi les prises encore non acquittées (débloque celles coincées par une file
     /// `transferUserInfo` lente) ; la dédup `watchUUID` côté iPhone rend ce renvoi inoffensif.
     func démarrer() async {
@@ -49,9 +52,10 @@ final class WatchStore {
         publierComplication()
     }
 
-    /// Annule la dernière prise locale non encore acquittée (no-op sinon).
+    /// Annule la dernière prise du jour saisie au poignet, y compris côté iPhone.
     func annulerDernière() {
-        état.annulerDernièreEnAttente()
+        guard let annulée = état.annulerDernière() else { return }
+        connectivity.envoyer(AnnulationWatch(id: annulée.id))
         sauvegarderPrises()
         publierComplication()
     }

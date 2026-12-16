@@ -836,7 +836,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = WelloWatch;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Wello lit ton énergie active pour ajuster ton objectif d'hydratation au poignet.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Wello lit tes séances et leur énergie active pour ajuster ton objectif d'hydratation au poignet.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = Life.Wello;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -873,7 +873,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = WelloWatch;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Wello lit ton énergie active pour ajuster ton objectif d'hydratation au poignet.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Wello lit tes séances et leur énergie active pour ajuster ton objectif d'hydratation au poignet.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = Life.Wello;
 				LD_RUNPATH_SEARCH_PATHS = (

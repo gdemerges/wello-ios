@@ -371,4 +371,36 @@ struct HydrationStoreTests {
         try Data(repeating: 0x41, count: 8192).write(to: abîmée)
         #expect(WelloShared.estCorrompu(abîmée))
     }
+
+    // MARK: Série et Watch
+
+    @Test func unJourSansDonnéeInterromptLaSérie() async {
+        let ctx = contexteVierge()
+        let cal = Calendar.current
+        let jour = cal.startOfDay(for: .now)
+        for d in [1, 2, 9, 10] {
+            ctx.insert(DailyGoal(date: cal.date(byAdding: .day, value: -d, to: jour)!, baseML: 2000,
+                                 activityBonusML: 0, weatherBonusML: 0, totalML: 2000, consumedML: 2000))
+        }
+        // Le store backfille `consumedML` depuis les prises au 1ᵉʳ lancement : on lui en donne.
+        for d in [1, 2, 9, 10] {
+            ctx.insert(HydrationLog(amountML: 2000, loggedAt: cal.date(byAdding: .day, value: -d, to: jour)!))
+        }
+        let s = storeBaseSeule(ctx, sexe: .homme)
+        await s.refreshToday(force: true)
+        #expect(s.sérieCourante == 2)
+    }
+
+    @Test func annulationAuPoignetDansLesDeuxOrdres() async {
+        let ctx = contexteVierge()
+        let s = storeBaseSeule(ctx, sexe: .homme)
+        let reçue = PriseWatch(amountML: 250), enRetard = PriseWatch(amountML: 500)
+        await s.enregistrerPriseDistante(reçue)
+        await s.annulerPriseDistante(AnnulationWatch(id: reçue.id))
+        await s.enregistrerPriseDistante(reçue)                      // 2ᵉ canal, livré après coup
+        await s.annulerPriseDistante(AnnulationWatch(id: enRetard.id))
+        await s.enregistrerPriseDistante(enRetard)                   // annulée avant d'arriver
+        #expect(logs(ctx).isEmpty)
+        #expect(s.consomméAujourdhui == 0)
+    }
 }

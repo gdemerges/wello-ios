@@ -41,6 +41,19 @@ public struct PriseWatch: Sendable, Equatable, Codable, Identifiable {
     }
 }
 
+/// Annulation au poignet d'une prise déjà envoyée. Même transport que `PriseWatch`.
+public struct AnnulationWatch: Sendable, Equatable {
+    public let id: UUID
+    public init(id: UUID) { self.id = id }
+
+    public func dictionnaire() -> [String: Any] { ["annule": id.uuidString] }
+
+    public init?(dictionnaire dict: [String: Any]) {
+        guard let brut = dict["annule"] as? String, let id = UUID(uuidString: brut) else { return nil }
+        self.init(id: id)
+    }
+}
+
 /// Mirroir d'état poussé par l'iPhone vers la Watch (`updateApplicationContext`, coalescé,
 /// dernier-état-gagne). Porte l'objectif/consommé autoritaires, les montants rapides, un profil
 /// minimal (pour le recalcul autonome) et l'ensemble des `id` de prises Watch déjà acquittées
@@ -58,11 +71,16 @@ public struct WatchSyncSnapshot: Sendable, Equatable, Codable {
     public let manualAdjustmentML: Int
     public let acquittés: [UUID]
     public let générémLe: Date
+    /// Poids pris en compte dans l'objectif (corpulence Wello+) ; `nil` si non personnalisé.
+    public let bodyWeightKg: Double?
+    /// Thème de couleur de l'app (`AppTheme`) ; `nil` venant d'une version antérieure.
+    public let themeRaw: String?
 
     public init(objectifML: Int, consomméML: Int, quickAdds: [Int], configuré: Bool,
                 sexeRaw: String?, etatPhysioRaw: String?, renalBonusML: Int,
                 activitySensitivity: Double, weatherSensitivity: Double, manualAdjustmentML: Int,
-                acquittés: [UUID], générémLe: Date) {
+                acquittés: [UUID], générémLe: Date,
+                bodyWeightKg: Double? = nil, themeRaw: String? = nil) {
         self.objectifML = objectifML
         self.consomméML = consomméML
         self.quickAdds = quickAdds
@@ -75,6 +93,8 @@ public struct WatchSyncSnapshot: Sendable, Equatable, Codable {
         self.manualAdjustmentML = manualAdjustmentML
         self.acquittés = acquittés
         self.générémLe = générémLe
+        self.bodyWeightKg = bodyWeightKg
+        self.themeRaw = themeRaw
     }
 
     /// Dictionnaire plist-safe pour `WCSession`. Les optionnels absents sont simplement omis.
@@ -93,6 +113,8 @@ public struct WatchSyncSnapshot: Sendable, Equatable, Codable {
         ]
         if let sexeRaw { d["sexeRaw"] = sexeRaw }
         if let etatPhysioRaw { d["etatPhysioRaw"] = etatPhysioRaw }
+        if let bodyWeightKg { d["bodyWeightKg"] = bodyWeightKg }
+        if let themeRaw { d["themeRaw"] = themeRaw }
         return d
     }
 
@@ -113,6 +135,7 @@ public struct WatchSyncSnapshot: Sendable, Equatable, Codable {
             renalBonusML: renalBonusML, activitySensitivity: activitySensitivity,
             weatherSensitivity: weatherSensitivity, manualAdjustmentML: manualAdjustmentML,
             acquittés: acquittésRaw.compactMap(UUID.init(uuidString:)),
-            générémLe: Date(timeIntervalSince1970: ts))
+            générémLe: Date(timeIntervalSince1970: ts),
+            bodyWeightKg: d["bodyWeightKg"] as? Double, themeRaw: d["themeRaw"] as? String)
     }
 }

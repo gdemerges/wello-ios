@@ -7,7 +7,7 @@ import WelloKit
 /// coalescé) et reçoit les prises saisies au poignet (`transferUserInfo`) qu'il relaie via
 /// `onPriseDistante`. Dégrade silencieusement si aucune Watch n'est jumelée/supportée.
 ///
-/// `@unchecked Sendable` : `WCSession` est thread-safe ; l'unique état mutable (`onPriseDistante`)
+/// `@unchecked Sendable` : `WCSession` est thread-safe ; l'état mutable (les rappels `on…`)
 /// est fixé une fois au démarrage.
 final class WatchConnectivityService: NSObject, WatchSyncing, @unchecked Sendable {
     /// Journal dédié : `log stream --predicate 'subsystem == "Life.Wello"'` (ou Console.app,
@@ -16,6 +16,11 @@ final class WatchConnectivityService: NSObject, WatchSyncing, @unchecked Sendabl
 
     /// Branché par l'app : appelé à chaque prise reçue de la Watch.
     var onPriseDistante: (@Sendable (PriseWatch) -> Void)?
+
+    /// Appelé quand une prise est annulée au poignet.
+    var onAnnulation: (@Sendable (AnnulationWatch) -> Void)?
+    /// Appelé une fois la session active : un `pousser` antérieur a été ignoré.
+    var onActivation: (@Sendable () -> Void)?
 
     private let session: WCSession?
 
@@ -46,9 +51,11 @@ extension WatchConnectivityService: WCSessionDelegate {
         Self.log.notice(
             "activation=\(state.rawValue) paired=\(session.isPaired) watchAppInstalled=\(session.isWatchAppInstalled) reachable=\(session.isReachable)")
         if let error { Self.log.error("activation en erreur : \(error.localizedDescription, privacy: .public)") }
+        if state == .activated { onActivation?() }
     }
 
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        if let annulation = AnnulationWatch(dictionnaire: userInfo) { onAnnulation?(annulation); return }
         guard let prise = PriseWatch(dictionnaire: userInfo) else {
             Self.log.error("userInfo reçu illisible")
             return
@@ -59,6 +66,7 @@ extension WatchConnectivityService: WCSessionDelegate {
 
     // Canal temps réel (iPhone joignable) : même charge utile que `transferUserInfo`.
     func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        if let annulation = AnnulationWatch(dictionnaire: message) { onAnnulation?(annulation); return }
         guard let prise = PriseWatch(dictionnaire: message) else {
             Self.log.error("message reçu illisible")
             return

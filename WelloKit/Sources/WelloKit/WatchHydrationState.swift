@@ -10,12 +10,17 @@ public struct ÉtatHydratationWatch: Sendable, Equatable {
     public private(set) var prisesLocales: [PriseWatch]
     /// Dernière énergie active lue sur la Watch (kcal), pour le recalcul autonome de l'objectif.
     public private(set) var énergieActiveKcal: Double
+    /// Prises saisies au poignet qu'on peut encore annuler, acquittées ou non.
+    private var annulables: [PriseWatch]
+    /// Prises annulées : retranchées tant que l'iPhone les compte encore.
+    private var annulées: [PriseWatch] = []
 
     public init(snapshot: WatchSyncSnapshot? = nil,
                 prisesLocales: [PriseWatch] = [],
                 énergieActiveKcal: Double = 0) {
         self.snapshot = snapshot
         self.prisesLocales = prisesLocales
+        self.annulables = prisesLocales
         self.énergieActiveKcal = énergieActiveKcal
     }
 
@@ -31,17 +36,36 @@ public struct ÉtatHydratationWatch: Sendable, Equatable {
         return prisesLocales.filter { !acquittés.contains($0.id) }
     }
 
-    /// Consommé affiché : total autoritaire + prises optimistes non acquittées.
-    public var consomméML: Int {
-        (snapshot?.consomméML ?? 0) + prisesEnAttente.reduce(0) { $0 + $1.amountML }
+    public var consomméML: Int { consomméML(le: .now) }
+
+    /// Consommé affiché : total autoritaire + prises optimistes non acquittées − prises annulées que
+    /// l'iPhone compte encore. Seul le jour demandé compte : un mirroir d'hier n'apporte plus rien.
+    public func consomméML(le maintenant: Date, calendar: Calendar = .current) -> Int {
+        func duJour(_ p: PriseWatch) -> Bool { calendar.isDate(p.loggedAt, inSameDayAs: maintenant) }
+        let acquittés = Set(snapshot?.acquittés ?? [])
+        let autoritaire = estÀJour(le: maintenant, calendar: calendar) ? (snapshot?.consomméML ?? 0) : 0
+        let enAttente = prisesEnAttente.filter(duJour).reduce(0) { $0 + $1.amountML }
+        let retirées = annulées.filter { duJour($0) && acquittés.contains($0.id) }.reduce(0) { $0 + $1.amountML }
+        return max(0, autoritaire + enAttente - retirées)
     }
 
-    /// Objectif affiché : `max(poussé, recalculé)`. La météo reste portée par le poussé (iPhone) ;
-    /// la part « activité » peut monter au poignet via l'énergie active locale. 0 si non configuré.
-    public var objectifML: Int {
-        guard let s = snapshot, s.configuré else { return 0 }
-        return max(s.objectifML, objectifRecalculé(s) ?? 0)
+    private func estÀJour(le maintenant: Date, calendar: Calendar = .current) -> Bool {
+        snapshot.map { calendar.isDate($0.générémLe, inSameDayAs: maintenant) } ?? false
     }
+
+    public var objectifML: Int { objectifML(le: .now) }
+
+    /// Objectif affiché : `max(poussé, recalculé)`. La météo reste portée par le poussé (iPhone) ;
+    /// la part « activité » peut monter au poignet via les séances locales. Un objectif poussé hier
+    /// porte les bonus d'hier : on s'en tient alors au recalcul. 0 si non configuré.
+    public func objectifML(le maintenant: Date, calendar: Calendar = .current) -> Int {
+        guard let s = snapshot, s.configuré else { return 0 }
+        guard let recalculé = objectifRecalculé(s) else { return s.objectifML }
+        return estÀJour(le: maintenant, calendar: calendar) ? max(s.objectifML, recalculé) : recalculé
+    }
+
+    /// Vrai s'il reste une prise du jour, saisie au poignet, à annuler.
+    public var peutAnnuler: Bool { annulables.contains { Calendar.current.isDateInToday($0.loggedAt) } }
 
     /// Affichage de progression (anneau/%/libellés), réutilise le type widget.
     public var progress: WidgetProgress {
@@ -53,6 +77,7 @@ public struct ÉtatHydratationWatch: Sendable, Equatable {
     /// Ajoute une prise locale (affichage optimiste immédiat).
     public mutating func ajouterPrise(_ prise: PriseWatch) {
         prisesLocales.append(prise)
+        annulables.append(prise)
     }
 
     /// Applique un snapshot reçu de l'iPhone et purge les prises locales désormais acquittées.
@@ -60,6 +85,7 @@ public struct ÉtatHydratationWatch: Sendable, Equatable {
         snapshot = s
         let acquittés = Set(s.acquittés)
         prisesLocales.removeAll { acquittés.contains($0.id) }
+        annulées.removeAll { !Calendar.current.isDateInToday($0.loggedAt) }
     }
 
     /// Met à jour l'énergie active (kcal) lue sur la Watch.
@@ -67,12 +93,16 @@ public struct ÉtatHydratationWatch: Sendable, Equatable {
         énergieActiveKcal = kcal
     }
 
-    /// Retire et renvoie la dernière prise **en attente** (non acquittée). `nil` s'il n'y en a pas.
+    /// Annule la dernière prise du jour saisie au poignet, **même déjà transmise** : l'acquittement
+    /// arrive en une seconde, n'annuler que les prises en attente rendait le bouton inopérant. À
+    /// l'appelant de prévenir l'iPhone (`AnnulationWatch`). `nil` s'il n'y a rien à annuler.
     @discardableResult
-    public mutating func annulerDernièreEnAttente() -> PriseWatch? {
-        let acquittés = Set(snapshot?.acquittés ?? [])
-        guard let idx = prisesLocales.lastIndex(where: { !acquittés.contains($0.id) }) else { return nil }
-        return prisesLocales.remove(at: idx)
+    public mutating func annulerDernière() -> PriseWatch? {
+        guard let i = annulables.lastIndex(where: { Calendar.current.isDateInToday($0.loggedAt) }) else { return nil }
+        let prise = annulables.remove(at: i)
+        prisesLocales.removeAll { $0.id == prise.id }
+        annulées.append(prise)
+        return prise
     }
 
     // MARK: Recalcul
@@ -87,6 +117,7 @@ public struct ÉtatHydratationWatch: Sendable, Equatable {
             weather: nil,   // la météo reste portée par l'objectif poussé
             physiologicalState: s.etatPhysioRaw.flatMap(PhysiologicalState.init(rawValue:)) ?? .aucun,
             renalBonusML: s.renalBonusML,
+            bodyWeightKg: s.bodyWeightKg,
             tuning: CalculatorTuning(activityMultiplier: s.activitySensitivity,
                                      weatherMultiplier: s.weatherSensitivity,
                                      manualAdjustmentML: s.manualAdjustmentML))

@@ -16,6 +16,7 @@ enum WelloWatchShared {
         static let consommé = "wello.watch.consomméML"
         static let objectif = "wello.watch.objectifML"
         static let configuré = "wello.watch.configuré"
+        static let date = "wello.watch.publiéLe"
     }
 
     private static var defaults: UserDefaults { UserDefaults(suiteName: suiteName) ?? .standard }
@@ -26,12 +27,15 @@ enum WelloWatchShared {
         d.set(progress.consomméML, forKey: Clé.consommé)
         d.set(progress.objectifML, forKey: Clé.objectif)
         d.set(configuré, forKey: Clé.configuré)
+        d.set(Date.now, forKey: Clé.date)
     }
 
-    /// Relit le dernier état. Appelé par le `Provider` de la complication.
+    /// Relit le dernier état. Appelé par le `Provider` de la complication. Un consommé publié la
+    /// veille vaut 0 : l'app Watch n'a pas été rouverte depuis.
     static func lire() -> (progress: WidgetProgress, configuré: Bool) {
         let d = defaults
-        return (WidgetProgress(consomméML: d.integer(forKey: Clé.consommé),
+        let duJour = (d.object(forKey: Clé.date) as? Date).map(Calendar.current.isDateInToday) ?? false
+        return (WidgetProgress(consomméML: duJour ? d.integer(forKey: Clé.consommé) : 0,
                                objectifML: d.integer(forKey: Clé.objectif)),
                 d.bool(forKey: Clé.configuré))
     }

@@ -30,7 +30,15 @@ struct ComplicationProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WelloComplicationEntry>) -> Void) {
         let prochain = Calendar.current.date(byAdding: .minute, value: 30, to: .now) ?? .now
-        completion(Timeline(entries: [lire()], policy: .after(prochain)))
+        let entry = lire()
+        var entries = [entry]
+        let cal = Calendar.current
+        if let minuit = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: .now)) {
+            entries.append(WelloComplicationEntry(
+                date: minuit, progress: WidgetProgress(consomméML: 0, objectifML: entry.progress.objectifML),
+                configuré: entry.configuré))
+        }
+        completion(Timeline(entries: entries, policy: .after(prochain)))
     }
 
     private func lire() -> WelloComplicationEntry {

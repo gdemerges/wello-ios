@@ -113,6 +113,8 @@ final class HydrationStore {
         static let météoDate = "wello.meteo.capturéeA"
         /// UUIDs d'imports externes supprimés (→ epoch), pour ne pas les réimporter le jour même.
         static let pierresTombales = "wello.import.pierresTombales"
+        /// UUIDs de prises Watch supprimées (→ epoch), au cas où la montre les renverrait.
+        static let prisesWatchSupprimées = "wello.watch.prisesSupprimées"
         /// Date du jour où l'utilisateur a coupé les rappels via le bouton cloche de l'accueil.
         static let rappelsCoupésDate = "wello.rappels.coupesDate"
         /// Fin de la dernière séance déjà notifiée (dédup du rappel post-séance).
@@ -575,6 +577,7 @@ final class HydrationStore {
         let source = dernière.source
         let sampleUUID = dernière.healthSampleUUID
         let importUUID = dernière.healthKitUUID
+        if let id = dernière.watchUUID { marquerSupprimée(id) }
         modelContext.delete(dernière)
         propagerChangement()
         await nettoyerSantéAprèsSuppression(source: source, healthSampleUUID: sampleUUID,
@@ -593,6 +596,7 @@ final class HydrationStore {
         let source = log.source
         let sampleUUID = log.healthSampleUUID
         let importUUID = log.healthKitUUID
+        if let id = log.watchUUID { marquerSupprimée(id) }
         modelContext.delete(log)
         propagerChangement(jourTouché: date)
         await nettoyerSantéAprèsSuppression(source: source, healthSampleUUID: sampleUUID,
@@ -812,9 +816,11 @@ final class HydrationStore {
     /// du profil minimal et des `id` de prises Watch déjà enregistrées (acquittées).
     private func snapshotWatch() -> WatchSyncSnapshot {
         let profil = profilCourant()
-        let début = Calendar.current.startOfDay(for: .now)
+        // Aussi loin qu'une prise peut arriver en retard : bornés au jour, les acquittements
+        // oubliaient une prise d'avant minuit reçue après, que la montre renvoyait sans fin.
+        let limite = Date.now.addingTimeInterval(-PriseWatch.retardLivraisonMax)
         let desc = FetchDescriptor<HydrationLog>(
-            predicate: #Predicate { $0.loggedAt >= début && $0.watchUUID != nil })
+            predicate: #Predicate { $0.loggedAt >= limite && $0.watchUUID != nil })
         let acquittés = ((try? modelContext.fetch(desc)) ?? []).compactMap(\.watchUUID)
         return WatchSyncSnapshot(
             objectifML: breakdown?.totalML ?? 0,
@@ -828,11 +834,14 @@ final class HydrationStore {
             weatherSensitivity: profil.weatherSensitivity,
             manualAdjustmentML: profil.manualAdjustmentML,
             acquittés: acquittés,
-            générémLe: .now)
+            générémLe: .now,
+            bodyWeightKg: profil.poidsPourCalcul,
+            themeRaw: WelloTheme.current.rawValue)
     }
 
-    /// Pousse l'état courant vers la Watch (à appeler après toute mutation, comme `rechargerWidgets`).
-    private func pousserSnapshotWatch() {
+    /// Pousse l'état courant vers la Watch (après toute mutation, et à l'activation de la session :
+    /// un envoi tenté avant est perdu).
+    func pousserSnapshotWatch() {
         watchSync.pousser(snapshotWatch())
     }
 
@@ -851,6 +860,8 @@ final class HydrationStore {
             pousserSnapshotWatch()   // déjà enregistrée : re-acquitter suffit
             return
         }
+        // Supprimée entre-temps (poignet ou iPhone) : la double livraison ne doit pas la ressusciter.
+        guard !prisesWatchSupprimées.contains(id) else { return }
         let entrée = HydrationLog(amountML: prise.amountML, loggedAt: prise.loggedAt, source: "watch",
                                   drinkType: "water", coefficient: 1.0, watchUUID: id)
         modelContext.insert(entrée)
@@ -862,6 +873,27 @@ final class HydrationStore {
         if let objectif = breakdown?.totalML {
             await planifierSelonPalier(objectifML: objectif)
         }
+    }
+
+    /// Annulation au poignet. Retenue même si la prise n'est pas encore arrivée : les deux canaux
+    /// WatchConnectivity ne garantissent pas l'ordre.
+    func annulerPriseDistante(_ annulation: AnnulationWatch) async {
+        let id = annulation.id
+        marquerSupprimée(id)
+        let desc = FetchDescriptor<HydrationLog>(predicate: #Predicate { $0.watchUUID == id })
+        guard let prise = try? modelContext.fetch(desc).first else { return }
+        await supprimer(prise)
+    }
+
+    private var prisesWatchSupprimées: Set<UUID> {
+        let brutes = (défauts.dictionary(forKey: Clés.prisesWatchSupprimées) as? [String: Double]) ?? [:]
+        return PierresTombales.valides(brutes, maintenant: .now, ttl: PriseWatch.retardLivraisonMax)
+    }
+
+    private func marquerSupprimée(_ id: UUID) {
+        let brutes = (défauts.dictionary(forKey: Clés.prisesWatchSupprimées) as? [String: Double]) ?? [:]
+        défauts.set(PierresTombales.enAjoutant(id, à: brutes, maintenant: .now, ttl: PriseWatch.retardLivraisonMax),
+                    forKey: Clés.prisesWatchSupprimées)
     }
 
     /// Reconstruit le `GoalBreakdown` du jour à partir du `DailyGoal` persisté, s'il existe.

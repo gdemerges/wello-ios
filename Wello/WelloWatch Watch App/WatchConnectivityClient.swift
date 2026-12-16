@@ -30,11 +30,19 @@ final class WatchConnectivityClient: NSObject, @unchecked Sendable {
     /// fiable même en simulateur). La déduplication par `watchUUID` côté iPhone rend la double
     /// livraison inoffensive.
     func envoyer(_ prise: PriseWatch) {
+        envoyer(prise.dictionnaire(), journal: "prise \(prise.amountML)ml id=\(prise.id.uuidString)")
+    }
+
+    /// Prévient l'iPhone qu'une prise déjà envoyée est annulée (mêmes canaux).
+    func envoyer(_ annulation: AnnulationWatch) {
+        envoyer(annulation.dictionnaire(), journal: "annulation id=\(annulation.id.uuidString)")
+    }
+
+    private func envoyer(_ dict: [String: Any], journal: String) {
         guard let session else {
             Self.log.error("envoi impossible : WCSession non supportée")
             return
         }
-        let dict = prise.dictionnaire()
         session.transferUserInfo(dict)
         let reachable = session.isReachable
         if reachable {
@@ -43,7 +51,7 @@ final class WatchConnectivityClient: NSObject, @unchecked Sendable {
             }
         }
         Self.log.notice(
-            "envoi \(prise.amountML)ml id=\(prise.id.uuidString, privacy: .public) via transferUserInfo\(reachable ? "+message" : "") reachable=\(reachable)")
+            "envoi \(journal, privacy: .public) via transferUserInfo\(reachable ? "+message" : "") reachable=\(reachable)")
     }
 }
 

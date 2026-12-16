@@ -38,6 +38,12 @@ struct WelloApp: App {
         watchSync.onPriseDistante = { [store] prise in
             Task { @MainActor in await store.enregistrerPriseDistante(prise) }
         }
+        watchSync.onAnnulation = { [store] annulation in
+            Task { @MainActor in await store.annulerPriseDistante(annulation) }
+        }
+        watchSync.onActivation = { [store] in
+            Task { @MainActor in store.pousserSnapshotWatch() }
+        }
         // Observation Santé branchée dès l'init : réveillée en arrière-plan, l'app n'affiche aucune
         // scène, et un `.task` de vue ne s'exécuterait jamais. Au tout premier lancement, c'est
         // `refreshToday` qui la démarre, une fois l'autorisation demandée.

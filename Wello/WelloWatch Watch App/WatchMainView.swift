@@ -1,23 +1,29 @@
 import SwiftUI
 import WelloKit
 
-/// Teintes minimales (dupliquées pour découpler la Watch du thème app, comme le widget).
-private enum WatchTheme {
-    static let accent = Color(red: 0.31, green: 0.69, blue: 0.90)
-    static let accentDeep = Color(red: 0.18, green: 0.55, blue: 0.79)
-    static let gradient = LinearGradient(colors: [accent, accentDeep],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing)
+/// Teintes du thème choisi sur l'iPhone. Sur fond noir, les textes prennent la teinte claire.
+private extension AppTheme {
+    func couleur(_ hex: UInt) -> Color {
+        Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+              blue: Double(hex & 0xFF) / 255)
+    }
+    var accent: Color { couleur(palette.accent) }
+    var gradient: LinearGradient {
+        LinearGradient(colors: [accent, couleur(palette.accentDeep)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
 }
 
 /// Anneau de progression (repris du widget).
 private struct Ring: View {
     let fraction: Double
+    let thème: AppTheme
     var body: some View {
         ZStack {
-            Circle().stroke(WatchTheme.accent.opacity(0.18), lineWidth: 9)
+            Circle().stroke(thème.accent.opacity(0.18), lineWidth: 9)
             Circle()
                 .trim(from: 0, to: max(0.001, fraction))
-                .stroke(WatchTheme.gradient, style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                .stroke(thème.gradient, style: StrokeStyle(lineWidth: 9, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
     }
@@ -26,17 +32,18 @@ private struct Ring: View {
 /// Écran principal de l'app Watch : jauge + 3 boutons d'ajout rapide + annuler.
 struct WatchMainView: View {
     @Environment(WatchStore.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ScrollView {
             if store.configuré {
                 VStack(spacing: 10) {
                     ZStack {
-                        Ring(fraction: store.progress.fraction)
+                        Ring(fraction: store.progress.fraction, thème: store.thème)
                         VStack(spacing: 1) {
                             Text(store.progress.libelléPourcent)
                                 .font(.system(.title3, design: .rounded).weight(.bold))
-                                .foregroundStyle(WatchTheme.accentDeep)
+                                .foregroundStyle(store.thème.accent)
                             Text(store.progress.libelléValeurs)
                                 .font(.system(.caption2, design: .rounded))
                                 .foregroundStyle(.secondary)
@@ -51,7 +58,7 @@ struct WatchMainView: View {
                                     .font(.system(.footnote, design: .rounded).weight(.bold))
                                     .frame(maxWidth: .infinity)
                             }
-                            .tint(WatchTheme.accent)
+                            .tint(store.thème.accent)
                         }
                     }
 
@@ -60,11 +67,12 @@ struct WatchMainView: View {
                     }
                     .font(.caption2)
                     .tint(.secondary)
+                    .disabled(!store.peutAnnuler)
                 }
                 .padding(.horizontal, 4)
             } else {
                 VStack(spacing: 8) {
-                    Image(systemName: "drop").font(.title).foregroundStyle(WatchTheme.accent)
+                    Image(systemName: "drop").font(.title).foregroundStyle(store.thème.accent)
                     Text("Ouvre Wello sur l'iPhone")
                         .font(.footnote).multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
@@ -74,5 +82,8 @@ struct WatchMainView: View {
         }
         .navigationTitle("Wello")
         .task { await store.démarrer() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await store.démarrer() } }
+        }
     }
 }

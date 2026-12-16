@@ -6,12 +6,12 @@ import Foundation
 struct WatchHydrationStateTests {
 
     private func snapshot(objectif: Int = 2300, consommé: Int = 1000, acquittés: [UUID] = [],
-                          sexe: String? = "homme") -> WatchSyncSnapshot {
+                          sexe: String? = "homme", le date: Date = .now) -> WatchSyncSnapshot {
         WatchSyncSnapshot(
             objectifML: objectif, consomméML: consommé, quickAdds: [150, 250, 500], configuré: sexe != nil,
             sexeRaw: sexe, etatPhysioRaw: nil, renalBonusML: 0,
             activitySensitivity: 1.0, weatherSensitivity: 1.0, manualAdjustmentML: 0,
-            acquittés: acquittés, générémLe: .init(timeIntervalSince1970: 1_700_000_000))
+            acquittés: acquittés, générémLe: date)
     }
 
     @Test("Sans snapshot : non configuré, consommé 0, objectif 0")
@@ -83,14 +83,14 @@ struct WatchHydrationStateTests {
         #expect(é.objectifML == 1800)
     }
 
-    @Test("Annuler la dernière prise en attente")
+    @Test("Annuler la dernière prise, encore en attente")
     func annuler() {
         var é = ÉtatHydratationWatch()
         é.appliquer(snapshot(consommé: 1000))
         é.ajouterPrise(PriseWatch(amountML: 250))
         let p2 = PriseWatch(amountML: 150)
         é.ajouterPrise(p2)
-        let retirée = é.annulerDernièreEnAttente()
+        let retirée = é.annulerDernière()
         #expect(retirée == p2)
         #expect(é.consomméML == 1250)
     }
@@ -101,5 +101,40 @@ struct WatchHydrationStateTests {
         é.appliquer(snapshot(objectif: 2000, consommé: 1000))
         #expect(é.progress.fraction == 0.5)
         #expect(é.progress.pourcent == 50)
+    }
+
+    private let hier = Calendar.current.date(byAdding: .day, value: -1, to: .now)!
+
+    @Test("Lendemain : le total et les bonus d'hier ne comptent plus")
+    func lendemain() {
+        var é = ÉtatHydratationWatch()
+        é.appliquer(snapshot(objectif: 2900, consommé: 1900, le: hier))
+        #expect(é.consomméML == 0)
+        #expect(é.objectifML == 2000)
+        é.ajouterPrise(PriseWatch(amountML: 250))
+        #expect(é.consomméML == 250)
+    }
+
+    @Test("Prise d'hier non acquittée : renvoyée, mais absente du total du jour")
+    func priseDHier() {
+        var é = ÉtatHydratationWatch(prisesLocales: [PriseWatch(amountML: 250, loggedAt: hier)])
+        é.appliquer(snapshot(consommé: 500))
+        #expect(é.consomméML == 500)
+        #expect(é.prisesEnAttente.count == 1)
+        #expect(!é.peutAnnuler)
+    }
+
+    @Test("Annuler une prise déjà acquittée : retranchée jusqu'à ce que l'iPhone suive")
+    func annulerAcquittée() {
+        var é = ÉtatHydratationWatch()
+        let p = PriseWatch(amountML: 250)
+        é.appliquer(snapshot(consommé: 1000))
+        é.ajouterPrise(p)
+        é.appliquer(snapshot(consommé: 1250, acquittés: [p.id]))
+        #expect(é.annulerDernière() == p)
+        #expect(é.consomméML == 1000)
+        é.appliquer(snapshot(consommé: 1000))          // l'iPhone l'a supprimée
+        #expect(é.consomméML == 1000)
+        #expect(é.annulerDernière() == nil)
     }
 }
