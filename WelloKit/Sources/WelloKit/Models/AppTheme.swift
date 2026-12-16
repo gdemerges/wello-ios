@@ -5,12 +5,19 @@ public struct ThemePalette: Sendable, Equatable {
     public let accentDeep: UInt
     public let waterTop: UInt
     public let waterBottom: UInt
+    /// Accent **lisible en texte** (contraste ≥ 4,5:1, WCAG AA) : sur fond clair — et, à l'inverse,
+    /// sous un texte blanc — puis sur fond sombre. `accent`/`accentDeep` restent décoratifs.
+    public let texteClair: UInt
+    public let texteSombre: UInt
 
-    public init(accent: UInt, accentDeep: UInt, waterTop: UInt, waterBottom: UInt) {
+    public init(accent: UInt, accentDeep: UInt, waterTop: UInt, waterBottom: UInt,
+                texteClair: UInt, texteSombre: UInt) {
         self.accent = accent
         self.accentDeep = accentDeep
         self.waterTop = waterTop
         self.waterBottom = waterBottom
+        self.texteClair = texteClair
+        self.texteSombre = texteSombre
     }
 }
 
@@ -47,16 +54,20 @@ public enum AppTheme: String, Sendable, CaseIterable, Identifiable {
         switch self {
         case .glacier:
             return ThemePalette(accent: 0x4FB0E5, accentDeep: 0x2E8BC9,
-                                waterTop: 0x86D7F5, waterBottom: 0x3FA3E0)
+                                waterTop: 0x86D7F5, waterBottom: 0x3FA3E0,
+                                texteClair: 0x246E9F, texteSombre: 0x4FB0E5)
         case .aurore:
             return ThemePalette(accent: 0xFF8FA3, accentDeep: 0xE85D75,
-                                waterTop: 0xFFB3C1, waterBottom: 0xF87890)
+                                waterTop: 0xFFB3C1, waterBottom: 0xF87890,
+                                texteClair: 0xAF4658, texteSombre: 0xFF8FA3)
         case .menthe:
             return ThemePalette(accent: 0x4FD0A8, accentDeep: 0x2EA888,
-                                waterTop: 0x86F5D7, waterBottom: 0x3FE0B0)
+                                waterTop: 0x86F5D7, waterBottom: 0x3FE0B0,
+                                texteClair: 0x217861, texteSombre: 0x4FD0A8)
         case .crepuscule:
             return ThemePalette(accent: 0x8B7FE5, accentDeep: 0x6B5DC9,
-                                waterTop: 0xB3A8F5, waterBottom: 0x8878E0)
+                                waterTop: 0xB3A8F5, waterBottom: 0x8878E0,
+                                texteClair: 0x6658BF, texteSombre: 0x998EE8)
         }
     }
 

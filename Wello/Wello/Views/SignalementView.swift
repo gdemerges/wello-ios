@@ -43,7 +43,7 @@ struct SignalementView: View {
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 16)
-                            .background(WelloTheme.accentGradient,
+                            .background(WelloTheme.boutonGradient,
                                         in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     }
 

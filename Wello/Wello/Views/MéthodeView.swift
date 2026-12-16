@@ -38,14 +38,14 @@ enum Composante: String, CaseIterable, Identifiable {
 
     var teinte: Color {
         switch self {
-        case .base: return WelloTheme.accent
+        case .base: return WelloTheme.accentTexte
         case .activité: return .orange
         case .météo: return .yellow
         case .altitude: return .teal
         case .physiologie: return .pink
         case .rénal: return .purple
         case .corpulence: return .indigo
-        case .réglage: return WelloTheme.accentDeep
+        case .réglage: return WelloTheme.accentTexte
         case .sécurité: return .orange
         }
     }

@@ -12,6 +12,7 @@ struct MainView: View {
     @Environment(ReviewPrompter.self) private var avis
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var tailleTexte
     @Environment(\.requestReview) private var demanderAvis
     /// Prises depuis le début de la journée d'ouverture (tri récent→ancien) : le prédicat borne
     /// le chargement, et le filtre « aujourd'hui » à l'affichage garde l'écran correct si l'app
@@ -60,11 +61,14 @@ struct MainView: View {
                     }
                     .padding(.top, 8)
 
-                    HStack(spacing: 14) {
-                        ForEach(Array(montants.enumerated()), id: \.offset) { _, ml in
-                            WaterLogButton(ml: ml) { await store.log(ml: ml) }
+                    // Aux tailles d'accessibilité, quatre boutons sur une ligne tronquaient leur texte.
+                    Group {
+                        if tailleTexte.isAccessibilitySize {
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible())],
+                                      spacing: 14) { boutonsAjout }
+                        } else {
+                            HStack(spacing: 14) { boutonsAjout }
                         }
-                        WaterMorePill { afficheSaisie = true }
                     }
                     .padding(.horizontal)
 
@@ -154,6 +158,13 @@ struct MainView: View {
         }
     }
 
+    @ViewBuilder private var boutonsAjout: some View {
+        ForEach(Array(montants.enumerated()), id: \.offset) { _, ml in
+            WaterLogButton(ml: ml) { await store.log(ml: ml) }
+        }
+        WaterMorePill { afficheSaisie = true }
+    }
+
     @ViewBuilder private var bannièreFête: some View {
         if fête {
             Label(messageFête, systemImage: fêteEstPalier ? "flame.fill" : "checkmark.seal.fill")
@@ -161,7 +172,7 @@ struct MainView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
-                .background(fêteEstPalier ? AnyShapeStyle(orangeGradient) : AnyShapeStyle(WelloTheme.accentGradient),
+                .background(fêteEstPalier ? AnyShapeStyle(orangeGradient) : AnyShapeStyle(WelloTheme.boutonGradient),
                             in: Capsule())
                 .shadow(color: (fêteEstPalier ? Color.orange : WelloTheme.accent).opacity(0.4), radius: 10, y: 4)
                 .padding(.top, 8)
@@ -277,6 +288,11 @@ private struct RythmeSection: View {
     /// Légende sous la barre : à gauche l'explication du repère, à droite le reste à boire.
     private func légende(pace: HydrationPace) -> some View {
         HStack(spacing: 6) {
+            // Rappel du repère de la barre : sans lui, « maintenant » semblait désigner son début.
+            Capsule()
+                .fill(WelloTheme.ink)
+                .frame(width: 3, height: 11)
+                .accessibilityHidden(true)
             Text("maintenant")
             Spacer(minLength: 8)
             Text("reste \(pace.remainingML) ml")
@@ -433,7 +449,7 @@ private struct StreakChip: View {
     var body: some View {
         Label("\(jours) jours d'affilée", systemImage: "water.waves")
             .font(.system(.subheadline, design: .rounded).weight(.semibold))
-            .foregroundStyle(WelloTheme.accentDeep)
+            .foregroundStyle(WelloTheme.accentTexte)
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
             .background(WelloTheme.accent.opacity(0.12), in: Capsule())
@@ -507,10 +523,10 @@ private struct SaisieEauSheet: View {
                             } label: {
                                 Text("\(préréglé)")
                                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                                    .foregroundStyle(ml == préréglé ? .white : WelloTheme.accentDeep)
+                                    .foregroundStyle(ml == préréglé ? .white : WelloTheme.accentTexte)
                                     .padding(.horizontal, 13)
                                     .padding(.vertical, 8)
-                                    .background(ml == préréglé ? AnyShapeStyle(WelloTheme.accentDeep)
+                                    .background(ml == préréglé ? AnyShapeStyle(WelloTheme.boutonGradient)
                                                                : AnyShapeStyle(WelloTheme.accent.opacity(0.12)),
                                                 in: Capsule())
                                     .contentShape(Rectangle().inset(by: -5))

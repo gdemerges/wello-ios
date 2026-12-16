@@ -187,7 +187,7 @@ struct PaywallView: View {
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
                                 .background(WelloTheme.accent.opacity(0.15), in: Capsule())
-                                .foregroundStyle(WelloTheme.accentDeep)
+                                .foregroundStyle(WelloTheme.accentTexte)
                         }
                     }
                     Text(sousTitrePrix(p))
@@ -235,7 +235,7 @@ struct PaywallView: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
-            .background(WelloTheme.accentGradient,
+            .background(WelloTheme.boutonGradient,
                         in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -274,7 +274,7 @@ struct PaywallView: View {
         }
         .font(.system(.subheadline, design: .rounded))
         .frame(minHeight: 44)
-        .foregroundStyle(WelloTheme.accentDeep)
+        .foregroundStyle(WelloTheme.accentTexte)
         .disabled(enCours)
     }
 

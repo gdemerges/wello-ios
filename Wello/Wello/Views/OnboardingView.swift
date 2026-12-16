@@ -76,7 +76,7 @@ struct OnboardingView: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
-                    .background(WelloTheme.accentGradient,
+                    .background(WelloTheme.boutonGradient,
                                 in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .opacity(boutonBloqué ? 0.5 : 1)
             }
@@ -189,7 +189,7 @@ struct OnboardingView: View {
                     Text("Comment est-il calculé ?")
                 }
                 .font(.system(.subheadline, design: .rounded).weight(.medium))
-                .foregroundStyle(WelloTheme.accentDeep)
+                .foregroundStyle(WelloTheme.accentTexte)
                 .frame(minHeight: 44)
             }
 
@@ -247,7 +247,7 @@ struct OnboardingView: View {
                 .foregroundStyle(sélectionné ? .white : WelloTheme.ink)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
-                .background(sélectionné ? AnyShapeStyle(WelloTheme.accentGradient)
+                .background(sélectionné ? AnyShapeStyle(WelloTheme.boutonGradient)
                                         : AnyShapeStyle(WelloTheme.card),
                             in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)

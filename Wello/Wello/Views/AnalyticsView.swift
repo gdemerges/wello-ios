@@ -80,7 +80,7 @@ struct AnalyticsView: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 22)
                             .padding(.vertical, 12)
-                            .background(WelloTheme.accentGradient, in: Capsule())
+                            .background(WelloTheme.boutonGradient, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Ouvre l'offre Wello+")
@@ -258,7 +258,9 @@ struct AnalyticsView: View {
     private func tendanceCard(_ totals: [DailyTotal]) -> some View {
         let moy7 = HydrationStats.averageConsumed(totals, lastN: 7)
         let moy30 = HydrationStats.averageConsumed(totals, lastN: 30)
-        let delta = moy7 - moy30
+        // Sous la précision affichée (0,1 L), l'écart se lirait « −0 L » : c'est stable.
+        let brut = moy7 - moy30
+        let delta = abs(brut) < 50 ? 0 : brut
         // Trois états : hausse / baisse / stable (delta nul). Stable évite une flèche verte
         // « +0,0 L » trompeuse en début d'usage, quand les deux moyennes coïncident.
         let icon = delta > 0 ? "arrow.up.right" : (delta < 0 ? "arrow.down.right" : "arrow.right")

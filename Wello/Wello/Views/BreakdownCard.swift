@@ -27,7 +27,7 @@ struct BreakdownCard: View {
                     Spacer()
                     Text("\(breakdown.totalML) ml")
                         .font(.system(.title3, design: .rounded).weight(.bold))
-                        .foregroundStyle(WelloTheme.accentDeep)
+                        .foregroundStyle(WelloTheme.accentTexte)
                 }
                 .accessibilityElement(children: .combine)
 
@@ -71,7 +71,7 @@ struct BreakdownCard: View {
                         Text("Comment mon objectif est-il calculé ?")
                     }
                     .font(.system(.subheadline, design: .rounded).weight(.medium))
-                    .foregroundStyle(WelloTheme.accentDeep)
+                    .foregroundStyle(WelloTheme.accentTexte)
                     .frame(minHeight: 44)
                 }
                 .accessibilityHint("Ouvre l'explication détaillée du calcul")

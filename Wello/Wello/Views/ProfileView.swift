@@ -38,7 +38,7 @@ struct ProfileView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "exclamationmark.bubble.fill")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(WelloTheme.accentDeep)
+                        .foregroundStyle(WelloTheme.accentTexte)
                         .frame(width: 30, height: 30)
                         .background(WelloTheme.accentDeep.opacity(0.15), in: Circle())
                         .accessibilityHidden(true)
@@ -180,7 +180,7 @@ struct ProfileView: View {
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .frame(width: 30, height: 30)
-                                .background(WelloTheme.accentGradient, in: Circle())
+                                .background(WelloTheme.boutonGradient, in: Circle())
                             Text("Wello+")
                                 .font(.system(.body, design: .rounded).weight(.semibold))
                                 .foregroundStyle(WelloTheme.ink)
@@ -283,11 +283,11 @@ struct ProfileView: View {
                                 if actif { store.demanderRecalcul() }
                                 else { Task { await store.annulerRappelsProgrammés() } }
                             })) {
-                            label("Rappels intelligents", nil, icon: "bell.fill", teinte: WelloTheme.accentDeep)
+                            label("Rappels intelligents", nil, icon: "bell.fill", teinte: WelloTheme.accentTexte)
                         }
                         if !entitlements.isUnlocked(.adaptiveReminders) {
                             ligneDébloquer("Rappels adaptatifs", icon: "sparkles",
-                                           teinte: WelloTheme.accentDeep)
+                                           teinte: WelloTheme.accentTexte)
                         }
                     } header: {
                         enTête("Rappels")
@@ -327,7 +327,7 @@ struct ProfileView: View {
                                         Text(drinks.coefficient(for: drink),
                                              format: .number.precision(.fractionLength(0...2)))
                                             .font(.system(.body, design: .rounded).weight(.medium))
-                                            .foregroundStyle(drinks.isCustomized(drink) ? WelloTheme.accentDeep : WelloTheme.inkSoft)
+                                            .foregroundStyle(drinks.isCustomized(drink) ? WelloTheme.accentTexte : WelloTheme.inkSoft)
                                     }
                                 }
                                 .swipeActions(edge: .trailing) {
@@ -474,7 +474,7 @@ struct ProfileView: View {
                                              set: { profil.manualAdjustmentML = $0 }),
                         in: -CalculatorTuning.adjustmentLimit...CalculatorTuning.adjustmentLimit, step: 50) {
                     label("Ajustement manuel", ajustementLabel(profil.manualAdjustmentML),
-                          icon: "slider.horizontal.3", teinte: WelloTheme.accentDeep)
+                          icon: "slider.horizontal.3", teinte: WelloTheme.accentTexte)
                 }
                 Toggle(isOn: Binding(get: { profil.usesBodyWeight },
                                      set: { profil.usesBodyWeight = $0; profil.updatedAt = .now
@@ -502,7 +502,7 @@ struct ProfileView: View {
                 }
             } else {
                 ligneDébloquer("Réglage avancé", icon: "slider.horizontal.3",
-                               teinte: WelloTheme.accentDeep)
+                               teinte: WelloTheme.accentTexte)
             }
         } header: {
             enTête("Réglage avancé")

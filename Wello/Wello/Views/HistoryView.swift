@@ -172,7 +172,7 @@ struct HistoryView: View {
                     HStack(spacing: 12) {
                         Image(systemName: "calendar.badge.clock")
                             .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(WelloTheme.accentDeep)
+                            .foregroundStyle(WelloTheme.accentTexte)
                             .frame(width: 36, height: 36)
                             .background(WelloTheme.accentDeep.opacity(0.14), in: Circle())
                             .accessibilityHidden(true)
@@ -204,7 +204,7 @@ struct HistoryView: View {
 
                     Label(actionRoutine(bilan), systemImage: "sparkles")
                         .font(.system(.subheadline, design: .rounded).weight(.medium))
-                        .foregroundStyle(WelloTheme.accentDeep)
+                        .foregroundStyle(WelloTheme.accentTexte)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

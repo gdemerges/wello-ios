@@ -45,9 +45,20 @@ enum WelloTheme {
     static var waterTop: Color { Color(hex: current.palette.waterTop) }
     static var waterBottom: Color { Color(hex: current.palette.waterBottom) }
 
+    /// Accent pour les textes et petites icônes : contraste ≥ 4,5:1 en clair comme en sombre.
+    static var accentTexte: Color {
+        .adaptive(light: current.palette.texteClair, dark: current.palette.texteSombre)
+    }
+    /// Fond des boutons pleins : assez foncé pour porter un texte blanc, dans les deux modes.
+    static var boutonGradient: LinearGradient {
+        let base = Color(hex: current.palette.texteClair)
+        return LinearGradient(colors: [base, base.mix(with: .black, by: 0.18)],
+                              startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
     /// « Objectif atteint » : la teinte profonde du thème, pas un vert système. Un jour réussi est
     /// un jour *plein* (couleur du thème saturée), pas un jour vert qui jure avec Aurore/Crépuscule.
-    static var success: Color { accentDeep }
+    static var success: Color { accentTexte }
 
     /// Icône « récipient » selon le volume : on ne boit pas des gouttes mais des contenants — le
     /// symbole devient porteur d'information (« je finis ma gourde → je tape la gourde »).
@@ -62,7 +73,7 @@ enum WelloTheme {
     static let canvas = Color.adaptive(light: 0xF2F9FF, dark: 0x0A141F)
     static let card = Color.adaptive(light: 0xFFFFFF, dark: 0x132231)
     static let ink = Color.adaptive(light: 0x0B2A4A, dark: 0xEAF6FF)
-    static let inkSoft = Color.adaptive(light: 0x5B7790, dark: 0x9DB6CC)
+    static let inkSoft = Color.adaptive(light: 0x4F6A83, dark: 0x9DB6CC)
 
     static var waterGradient: LinearGradient {
         LinearGradient(colors: [waterTop, waterBottom], startPoint: .top, endPoint: .bottom)
@@ -164,7 +175,7 @@ struct WaterLogButton: View {
                 Image(systemName: WelloTheme.contenantIcône(pourML: ml)).font(.system(size: 16))
                 Text("+\(ml)").font(.system(.headline, design: .rounded)).minimumScaleFactor(0.7).lineLimit(1)
             }
-            .foregroundStyle(WelloTheme.accentDeep)          // teinte accent, plus la jauge qui porte la saturation
+            .foregroundStyle(WelloTheme.accentTexte)          // teinte accent, plus la jauge qui porte la saturation
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .background(WelloTheme.accent.opacity(enfoncé ? 0.24 : 0.14),   // fond teinté doux, plus foncé au tap
@@ -184,9 +195,9 @@ struct WaterMorePill: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: "plus").font(.system(size: 16, weight: .semibold))
-                Text("Autre").font(.system(.headline, design: .rounded))
+                Text("Autre").font(.system(.headline, design: .rounded)).minimumScaleFactor(0.7).lineLimit(1)
             }
-            .foregroundStyle(WelloTheme.accentDeep)
+            .foregroundStyle(WelloTheme.accentTexte)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .background(WelloTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
