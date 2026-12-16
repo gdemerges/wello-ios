@@ -38,4 +38,18 @@ struct PremiumTests {
         let attendu = utc.date(from: DateComponents(year: 2026, month: 5, day: 29, hour: 0, minute: 0))!
         #expect(historyVisibleSince(status: .free, now: now, calendar: utc) == attendu)
     }
+
+    @Test("Droit révolu : seule une expiration ou une révocation prouvée verrouille")
+    func droitRévolu() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        func t(_ expiration: TimeInterval?, révoqué: Bool = false) -> ValiditéDroit.Transaction {
+            .init(expiration: expiration.map(now.addingTimeInterval), révocation: révoqué ? now : nil)
+        }
+        #expect(!ValiditéDroit.estRévolu([], maintenant: now))                      // scan vide
+        #expect(!ValiditéDroit.estRévolu([t(86_400)], maintenant: now))             // en cours
+        #expect(!ValiditéDroit.estRévolu([t(-86_400)], maintenant: now))            // dans la tolérance
+        #expect(ValiditéDroit.estRévolu([t(-3 * 86_400)], maintenant: now))         // expiré
+        #expect(ValiditéDroit.estRévolu([t(nil, révoqué: true)], maintenant: now))  // remboursé
+        #expect(!ValiditéDroit.estRévolu([t(-3 * 86_400), t(nil)], maintenant: now)) // achat à vie valide
+    }
 }

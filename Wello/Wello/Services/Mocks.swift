@@ -56,7 +56,9 @@ struct MockNotificationService: NotificationServicing {
 
 struct MockStoreService: StoreServicing {
     var statut: EntitlementStatus = .free
+    var transactions: [ValiditéDroit.Transaction] = []
     func statutActuel() async -> EntitlementStatus { statut }
+    func transactionsConnues() async -> [ValiditéDroit.Transaction] { transactions }
     func produits() async -> [StoreProduct] {
         [StoreProduct(id: StoreIDs.plusAnnual, kind: .annual, displayName: "Wello+ annuel",
                       displayPrice: "4,99 €", offreIntro: "Essai gratuit : 1 semaine"),

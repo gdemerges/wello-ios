@@ -30,6 +30,8 @@ enum PurchaseOutcome: Sendable, Equatable {
 protocol StoreServicing: Sendable {
     /// Statut d'entitlement courant (lecture locale StoreKit, valide offline après 1ʳᵉ synchro).
     func statutActuel() async -> EntitlementStatus
+    /// Dernière transaction vérifiée de chaque produit Wello+, même expirée ou révoquée.
+    func transactionsConnues() async -> [ValiditéDroit.Transaction]
     /// Produits Wello+ disponibles (abonnement annuel + achat à vie), prix localisés.
     /// Annuel d'abord (mis en avant), puis à vie. Vide si indisponible (réseau/StoreKit).
     func produits() async -> [StoreProduct]
@@ -61,6 +63,16 @@ struct StoreKitService: StoreServicing {
             }
         }
         return .free
+    }
+
+    func transactionsConnues() async -> [ValiditéDroit.Transaction] {
+        var connues: [ValiditéDroit.Transaction] = []
+        for id in StoreIDs.tous {
+            if case .verified(let t) = await Transaction.latest(for: id) {
+                connues.append(.init(expiration: t.expirationDate, révocation: t.revocationDate))
+            }
+        }
+        return connues
     }
 
     func produits() async -> [StoreProduct] {

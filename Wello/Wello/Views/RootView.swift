@@ -8,6 +8,7 @@ struct RootView: View {
     @Environment(HydrationStore.self) private var store
     @Environment(ThemeStore.self) private var theme
     @Environment(EntitlementStore.self) private var entitlements
+    @Environment(\.scenePhase) private var scenePhase
     @Query private var profils: [UserProfile]
     @AppStorage("wello.hasOnboarded") private var hasOnboarded = false
     /// L'offre d'accueil ne se présente **qu'une fois**, au tout premier lancement. Ensuite,
@@ -42,6 +43,14 @@ struct RootView: View {
                 hasOnboarded = true
                 Task { await store.refreshToday(force: true) }   // déclenche les demandes d'autorisation
                 présenterOffreAccueil()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            // Un abonnement peut avoir expiré pendant que l'app dormait.
+            Task {
+                await entitlements.réévaluer()
+                theme.enforceEntitlement(unlocked: entitlements.isUnlocked(.themes))
             }
         }
         .sheet(isPresented: $paywallAccueil) {

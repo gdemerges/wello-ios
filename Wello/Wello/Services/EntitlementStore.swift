@@ -31,19 +31,26 @@ final class EntitlementStore {
     func démarrer() async {
         guard !démarré else { return }
         démarré = true
-        // Au démarrage on ne RÉTROGRADE jamais sur un simple scan (qui peut être vide hors ligne
-        // ou au tout 1er lancement) : on n'applique que la promotion en .plus, pour ne jamais
-        // verrouiller un client payant. Les rétrogradations (remboursement) arrivent via le flux
-        // observerTransactions, qui fait autorité (révocation vérifiée).
-        if await store.statutActuel() == .plus {
-            appliquer(.plus)
-        }
+        await réévaluer()
         updatesTask = Task { [weak self] in
             guard let self else { return }
             let stream = self.store.observerTransactions()
             for await nouveau in stream {
                 self.appliquer(nouveau)
             }
+        }
+    }
+
+    /// Relit le droit courant. À appeler au démarrage et à chaque retour au premier plan : une
+    /// expiration ne produit **aucune** transaction, le flux `observerTransactions` n'en dit rien.
+    /// On ne rétrograde jamais sur un simple scan vide (hors ligne, 1er lancement) : seulement si
+    /// les transactions connues prouvent que le droit est révolu (`ValiditéDroit`).
+    func réévaluer() async {
+        if await store.statutActuel() == .plus {
+            appliquer(.plus)
+        } else if status == .plus,
+                  ValiditéDroit.estRévolu(await store.transactionsConnues(), maintenant: .now) {
+            appliquer(.free)
         }
     }
 
