@@ -784,6 +784,13 @@ final class HydrationStore {
         rafraîchirLiveActivité()
     }
 
+    /// Répercute un changement de thème hors de l'app (widgets, montre, Live Activity).
+    func thèmeChangé() {
+        rechargerWidgets()
+        pousserSnapshotWatch()
+        rafraîchirLiveActivité()
+    }
+
     /// Persiste le consommé d'un jour sur son `DailyGoal`. No-op si ce jour n'a pas d'objectif :
     /// l'historique et les analyses n'affichent que les jours qui en ont un.
     private func écrireConsommé(_ ml: Int, dans jour: Date) {

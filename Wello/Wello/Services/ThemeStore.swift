@@ -19,6 +19,7 @@ final class ThemeStore {
         let theme = defaults.string(forKey: Self.key).flatMap(AppTheme.init(rawValue:)) ?? .glacier
         self.selected = theme
         WelloTheme.current = theme
+        if defaults === UserDefaults.standard { WelloShared.thème = theme }   // pas depuis une preview
         appliquerIcône(theme.alternateIconName)
     }
 
@@ -28,6 +29,7 @@ final class ThemeStore {
         selected = theme
         WelloTheme.current = theme
         defaults.set(theme.rawValue, forKey: Self.key)
+        if defaults === UserDefaults.standard { WelloShared.thème = theme }
         appliquerIcône(theme.alternateIconName)
     }
 

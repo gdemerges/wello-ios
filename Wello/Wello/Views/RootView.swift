@@ -35,7 +35,9 @@ struct RootView: View {
                 .tag(2)
         }
         .id(theme.selected)   // rebuild de l'arbre quand le thème change → réévalue les teintes WelloTheme
-        .tint(WelloTheme.accent)
+        .tint(WelloTheme.accentTexte)
+        // Widgets, Live Activity et montre suivent le thème de l'app.
+        .onChange(of: theme.selected) { store.thèmeChangé() }
         .fullScreenCover(isPresented: Binding(get: { !hasOnboarded || sexeManquant },
                                               set: { _ in })) {
             OnboardingView { sexe in

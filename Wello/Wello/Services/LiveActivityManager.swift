@@ -1,5 +1,6 @@
 import Foundation
 import ActivityKit
+import WelloKit
 
 /// Gère la Live Activity d'hydratation du jour : démarrage paresseux à la première prise,
 /// mises à jour à chaque changement, fin quand il n'y a plus d'objectif (nouveau jour non calculé).
@@ -27,7 +28,8 @@ final class LiveActivityManager {
     func mettreÀJour(consomméML: Int, objectifML: Int) {
         rattacherSiNécessaire()
         guard objectifML > 0 else { terminer(); return }
-        let état = HydrationActivityAttributes.ContentState(consomméML: consomméML, objectifML: objectifML)
+        let état = HydrationActivityAttributes.ContentState(consomméML: consomméML, objectifML: objectifML,
+                                                             themeRaw: WelloTheme.current.rawValue)
 
         if let activité {
             Task { await activité.update(ActivityContent(state: état, staleDate: nil)) }

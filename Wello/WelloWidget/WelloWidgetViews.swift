@@ -3,12 +3,26 @@ import WidgetKit
 import SwiftUI
 import WelloKit
 
-/// Teintes minimales du widget (dupliquées volontairement pour découpler l'extension du thème app).
-private enum WidgetTheme {
-    static let accent = Color(red: 0.31, green: 0.69, blue: 0.90)      // 0x4FB0E5
-    static let accentDeep = Color(red: 0.18, green: 0.55, blue: 0.79)  // 0x2E8BC9
-    static let gradient = LinearGradient(colors: [accent, accentDeep],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing)
+/// Teintes du widget : celles du thème choisi dans l'app (lu dans l'App Group).
+enum WidgetTheme {
+    static func couleur(_ hex: UInt) -> Color {
+        Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+              blue: Double(hex & 0xFF) / 255)
+    }
+    private static var palette: ThemePalette { WelloShared.thème.palette }
+
+    static var accent: Color { couleur(palette.accent) }
+    /// Texte : lisible sur fond clair comme sombre.
+    static var texte: Color {
+        let p = palette
+        return Color(uiColor: UIColor { UIColor(couleur($0.userInterfaceStyle == .dark ? p.texteSombre : p.texteClair)) })
+    }
+    /// Fond de bouton sous un texte blanc.
+    static var bouton: Color { couleur(palette.texteClair) }
+    static var gradient: LinearGradient {
+        LinearGradient(colors: [accent, couleur(palette.accentDeep)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
 }
 
 /// Aiguille selon la famille de widget.
@@ -53,7 +67,7 @@ private struct SmallView: View {
                     Ring(fraction: entry.progress.fraction)
                     Text(entry.progress.libelléPourcent)
                         .font(.system(.title3, design: .rounded).weight(.bold))
-                        .foregroundStyle(WidgetTheme.accentDeep)
+                        .foregroundStyle(WidgetTheme.texte)
                 }
                 Text(entry.progress.libelléValeurs)
                     .font(.system(.caption, design: .rounded).weight(.semibold))
@@ -75,7 +89,7 @@ private struct MediumView: View {
                 HStack {
                     Label("Wello", systemImage: "drop.fill")
                         .font(.system(.subheadline, design: .rounded).weight(.bold))
-                        .foregroundStyle(WidgetTheme.accentDeep)
+                        .foregroundStyle(WidgetTheme.texte)
                     Spacer()
                     Text("\(entry.progress.libelléValeurs) · \(entry.progress.libelléPourcent)")
                         .font(.system(.caption, design: .rounded).weight(.semibold))
@@ -91,7 +105,7 @@ private struct MediumView: View {
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(WidgetTheme.accent)
+                        .tint(WidgetTheme.bouton)
                     }
                 }
             }

@@ -8,10 +8,13 @@ struct HydrationActivityAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
         public var consomméML: Int
         public var objectifML: Int
+        /// Thème de l'app (`AppTheme`). Optionnel : une activité lancée avant la mise à jour n'en a pas.
+        public var themeRaw: String?
 
-        public init(consomméML: Int, objectifML: Int) {
+        public init(consomméML: Int, objectifML: Int, themeRaw: String? = nil) {
             self.consomméML = consomméML
             self.objectifML = objectifML
+            self.themeRaw = themeRaw
         }
 
         /// Fraction d'objectif atteinte, bornée à [0, 1].

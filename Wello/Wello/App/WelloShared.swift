@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import WelloKit
 import SQLite3
 
 /// Configuration partagée entre l'app et l'extension widget : identifiant d'App Group et
@@ -8,6 +9,15 @@ import SQLite3
 enum WelloShared {
     /// Doit correspondre à la capability App Group activée sur l'app ET l'extension widget.
     static let appGroupID = "group.Life.Wello"
+
+    /// Thème de l'app, recopié dans l'App Group : le widget n'a pas accès aux préférences de l'app.
+    static var thème: AppTheme {
+        get {
+            UserDefaults(suiteName: appGroupID)?.string(forKey: "wello.theme")
+                .flatMap(AppTheme.init(rawValue:)) ?? .glacier
+        }
+        set { UserDefaults(suiteName: appGroupID)?.set(newValue.rawValue, forKey: "wello.theme") }
+    }
 
     /// Store partagé, dans le conteneur d'App Group (lisible/écrivable par les deux cibles).
     /// `nil` quand l'App Group n'est pas résolu (ex. canvas de preview Xcode sans entitlement).
