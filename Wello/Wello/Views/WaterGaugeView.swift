@@ -73,12 +73,7 @@ struct WaterGaugeView: View {
     }
 
     var body: some View {
-        // Vague figée (mais toujours dessinée) si Reduce Motion est actif OU jauge hors-écran.
-        TimelineView(.animation(paused: reduceMotion || !animer)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-            let phase = (reduceMotion || !animer) ? 0 : (t.truncatingRemainder(dividingBy: période) / période) * 2 * .pi
-            contenu(phase: phase)
-        }
+        contenu
         .containerRelativeFrame(.horizontal) { largeur, _ in min(largeur * 0.68, 280) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Hydratation du jour")
@@ -98,25 +93,45 @@ struct WaterGaugeView: View {
         }
     }
 
-    private func contenu(phase: Double) -> some View {
+    /// Phase de l'onde à un instant donné, 0…2π sur `période`. Chaque vague a la sienne : multiplier
+    /// la phase d'une autre la faisait sauter à chaque retour à zéro.
+    private func phase(_ date: Date, période: Double) -> Double {
+        guard !reduceMotion, animer else { return 0 }
+        let t = date.timeIntervalSinceReferenceDate
+        return t.truncatingRemainder(dividingBy: période) / période * 2 * .pi
+    }
+
+    /// L'eau, seule partie redessinée en continu. 30 images/s suffisent à une onde lente. Figée (mais
+    /// toujours dessinée) si Reduce Motion est actif ou la jauge hors écran.
+    private var eau: some View {
         // Gonflement de la surface au moment de la célébration (nul sous Reduce Motion).
         let boost = reduceMotion ? 0 : fêteIntensité * 8
-        return ZStack {
+        return TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || !animer)) { timeline in
+            let avant = phase(timeline.date, période: période)
+            let arrière = phase(timeline.date, période: période / 0.8) + .pi
+            // Vague arrière décorrélée + vague avant + ménisque de surface, clippées au cercle.
+            ZStack {
+                WaterWave(progress: progress, phase: arrière, amplitude: 5 + boost * 0.6, frequency: 1.6)
+                    .fill(WelloTheme.waterGradient)
+                    .opacity(0.5)
+                WaterWave(progress: progress, phase: avant, amplitude: 8 + boost)
+                    .fill(WelloTheme.waterGradient)
+                    .opacity(0.95)
+                WaterWave(progress: progress, phase: avant, amplitude: 8 + boost)
+                    .stroke(.white.opacity(0.45 + fêteIntensité * 0.5), lineWidth: 1.5)   // ménisque : s'illumine à l'objectif
+            }
+            // Montée « ressort » du niveau d'eau à chaque ajout ; instantanée si Reduce Motion.
+            .animation(reduceMotion ? nil : .spring(response: 0.8, dampingFraction: 0.82), value: progress)
+        }
+        .clipShape(Circle())
+    }
+
+    private var contenu: some View {
+        ZStack {
             // Puits vide, légèrement teinté.
             Circle().fill(WelloTheme.accent.opacity(0.08))
 
-            // Eau : vague arrière décorrélée + vague avant + ménisque de surface, clippées au cercle.
-            ZStack {
-                WaterWave(progress: progress, phase: phase * 0.8 + .pi, amplitude: 5 + boost * 0.6, frequency: 1.6)
-                    .fill(WelloTheme.waterGradient)
-                    .opacity(0.5)
-                WaterWave(progress: progress, phase: phase, amplitude: 8 + boost)
-                    .fill(WelloTheme.waterGradient)
-                    .opacity(0.95)
-                WaterWave(progress: progress, phase: phase, amplitude: 8 + boost)
-                    .stroke(.white.opacity(0.45 + fêteIntensité * 0.5), lineWidth: 1.5)   // ménisque : s'illumine à l'objectif
-            }
-            .clipShape(Circle())
+            eau
 
             // Verre : rim éclairé en haut.
             Circle().strokeBorder(rimGradient, lineWidth: 2.5 + fêteIntensité * 1.5)
@@ -127,12 +142,14 @@ struct WaterGaugeView: View {
             VStack(spacing: 2) {
                 Text("\(consomméML)")
                     .font(.system(size: tailleNombre, weight: .bold, design: .rounded))
-                    .foregroundStyle(fêteIntensité > 0.35 ? WelloTheme.accentDeep : WelloTheme.ink)  // teinte accent à l'objectif
+                    .foregroundStyle(fêteIntensité > 0.35 ? WelloTheme.accentTexte : WelloTheme.ink)  // teinte accent à l'objectif
                     .contentTransition(.numericText())
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                 Text("/ \(objectifML) ml")
                     .font(.system(.callout, design: .rounded).weight(.medium))
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
                     .foregroundStyle(WelloTheme.inkSoft)
             }
             .padding(24)
