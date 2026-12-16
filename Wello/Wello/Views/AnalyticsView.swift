@@ -263,10 +263,16 @@ struct AnalyticsView: View {
         // « +0,0 L » trompeuse en début d'usage, quand les deux moyennes coïncident.
         let icon = delta > 0 ? "arrow.up.right" : (delta < 0 ? "arrow.down.right" : "arrow.right")
         let teinte: Color = delta > 0 ? WelloTheme.success : (delta < 0 ? .orange : WelloTheme.inkSoft)
-        let résumé = delta == 0 ? "stable vs 30 j" : "\(delta > 0 ? "+" : "−")\(litres(abs(delta))) vs 30 j"
-        let étatA11y = delta == 0
-            ? "stable par rapport à la moyenne 30 jours"
-            : "\(delta > 0 ? "en hausse de" : "en baisse de") \(litres(abs(delta))) par rapport à la moyenne 30 jours"
+        let écart = (delta > 0 ? "+" : "−") + litres(abs(delta))
+        let résumé: LocalizedStringKey = delta == 0 ? "stable vs 30 j" : "\(écart) vs 30 j"
+        // Phrases entières : un fragment inséré dans une autre chaîne ne serait jamais traduit.
+        let lecture: LocalizedStringKey = if delta == 0 {
+            "Tendance : moyenne 7 jours \(litres(moy7)), stable par rapport à la moyenne 30 jours"
+        } else if delta > 0 {
+            "Tendance : moyenne 7 jours \(litres(moy7)), en hausse de \(litres(abs(delta))) par rapport à la moyenne 30 jours"
+        } else {
+            "Tendance : moyenne 7 jours \(litres(moy7)), en baisse de \(litres(abs(delta))) par rapport à la moyenne 30 jours"
+        }
         return VoilePanel {
             VStack(alignment: .leading, spacing: 8) {
                 titre("Tendance")
@@ -284,7 +290,7 @@ struct AnalyticsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Tendance : moyenne 7 jours \(litres(moy7)), \(étatA11y)")
+        .accessibilityLabel(lecture)
     }
 
     private func meilleureSérieCard() -> some View {
@@ -489,7 +495,7 @@ struct AnalyticsView: View {
 
     // MARK: Helpers présentation
 
-    private func titre(_ texte: String) -> some View {
+    private func titre(_ texte: LocalizedStringKey) -> some View {
         Text(texte)
             .font(.welloEntête)
             .foregroundStyle(WelloTheme.ink)
@@ -513,7 +519,7 @@ struct AnalyticsView: View {
 
     // Pastille de valeur (posée sur le voile de sa carte) : fond `card` solide → contraste net
     // sans réintroduire une carte élevée dans un panneau voile.
-    private func tuile(_ valeur: String, _ légende: String, _ icon: String, _ teinte: Color) -> some View {
+    private func tuile(_ valeur: String, _ légende: LocalizedStringKey, _ icon: String, _ teinte: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Image(systemName: icon).foregroundStyle(teinte)
             Text(valeur)
@@ -527,7 +533,8 @@ struct AnalyticsView: View {
         .padding(14)
         .background(WelloTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(légende) : \(valeur)")
+        .accessibilityLabel(Text(légende))
+        .accessibilityValue(Text(verbatim: valeur))
     }
 
     private func pourcent(_ ratio: Double) -> String {

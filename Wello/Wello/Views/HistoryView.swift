@@ -268,6 +268,13 @@ struct HistoryView: View {
         .reversed()   // chronologique pour l'axe X
     }
 
+    private func lecture(_ jour: JourBarre) -> LocalizedStringKey {
+        let pourcent = Int((jour.ratio * 100).rounded())
+        return jour.atteint
+            ? "\(jour.consommé) sur \(jour.objectif) millilitres, \(pourcent) pour cent, objectif atteint"
+            : "\(jour.consommé) sur \(jour.objectif) millilitres, \(pourcent) pour cent, objectif non atteint"
+    }
+
     private var grapheCard: some View {
         CardContainer {
             VStack(alignment: .leading, spacing: 12) {
@@ -290,7 +297,7 @@ struct HistoryView: View {
                                                            startPoint: .top, endPoint: .bottom)))
                         .cornerRadius(4)
                         .accessibilityLabel(jour.date.formatted(.dateTime.weekday(.wide).day().month()))
-                        .accessibilityValue("\(jour.consommé) sur \(jour.objectif) millilitres, \(Int((jour.ratio * 100).rounded())) pour cent, \(jour.atteint ? "objectif atteint" : "objectif non atteint")")
+                        .accessibilityValue(lecture(jour))
                     }
                     RuleMark(y: .value("Objectif", 1.0))
                         .foregroundStyle(WelloTheme.inkSoft.opacity(0.55))
@@ -335,13 +342,13 @@ struct HistoryView: View {
     private var statsCard: some View {
         HStack(spacing: 12) {
             statTuile("\(série) j", "série en cours", "water.waves", WelloTheme.accentDeep)
-            statTuile(litres(HydrationStats.averageConsumed(totals, lastN: 7)), "moyenne 7 j", "drop.fill", WelloTheme.accent)
+            statTuile("\(litres(HydrationStats.averageConsumed(totals, lastN: 7)))", "moyenne 7 j", "drop.fill", WelloTheme.accent)
         }
     }
 
     // Palier « voile » (plat, teinté) : les stats sont du savoir de référence, pas des modules
     // actionnables — elles ne concurrencent plus le graphe (seule carte élevée de l'écran).
-    private func statTuile(_ valeur: String, _ légende: String, _ icon: String, _ teinte: Color) -> some View {
+    private func statTuile(_ valeur: LocalizedStringKey, _ légende: LocalizedStringKey, _ icon: String, _ teinte: Color) -> some View {
         VoilePanel {
             VStack(alignment: .leading, spacing: 4) {
                 Image(systemName: icon).foregroundStyle(teinte)

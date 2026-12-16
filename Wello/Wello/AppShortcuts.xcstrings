@@ -1,0 +1,87 @@
+{
+  "sourceLanguage": "fr",
+  "strings": {
+    "Ajoute un verre d'eau à ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Add a glass of water to ${applicationName}",
+              "I drank water in ${applicationName}",
+              "Log water with ${applicationName}",
+              "Add water to ${applicationName}"
+            ]
+          }
+        },
+        "es": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Añade un vaso de agua a ${applicationName}",
+              "He bebido agua en ${applicationName}",
+              "Registra agua con ${applicationName}",
+              "Añade agua a ${applicationName}"
+            ]
+          }
+        },
+        "de": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Füge ein Glas Wasser zu ${applicationName} hinzu",
+              "Ich habe Wasser getrunken in ${applicationName}",
+              "Erfasse Wasser mit ${applicationName}",
+              "Füge Wasser zu ${applicationName} hinzu"
+            ]
+          }
+        },
+        "it": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Aggiungi un bicchiere d'acqua a ${applicationName}",
+              "Ho bevuto acqua in ${applicationName}",
+              "Registra acqua con ${applicationName}",
+              "Aggiungi acqua a ${applicationName}"
+            ]
+          }
+        },
+        "pt-BR": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Adicione um copo de água ao ${applicationName}",
+              "Bebi água no ${applicationName}",
+              "Registre água com ${applicationName}",
+              "Adicione água ao ${applicationName}"
+            ]
+          }
+        },
+        "ja": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "${applicationName}にコップ一杯の水を追加",
+              "${applicationName}で水を飲んだ",
+              "${applicationName}で水分を記録",
+              "${applicationName}に水を追加"
+            ]
+          }
+        },
+        "zh-Hans": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "在${applicationName}中添加一杯水",
+              "在${applicationName}中记录我喝了水",
+              "用${applicationName}记录饮水",
+              "在${applicationName}中添加饮水"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

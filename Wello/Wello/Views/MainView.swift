@@ -20,7 +20,7 @@ struct MainView: View {
     @Query private var profils: [UserProfile]
     @State private var afficheSaisie = false
     @State private var fête = false
-    @State private var messageFête = "Objectif atteint ! 🎉"
+    @State private var messageFête: LocalizedStringKey = "Objectif atteint ! 🎉"
     @State private var fêteEstPalier = false
 
     init(estActif: Bool = true) {
@@ -179,11 +179,11 @@ struct MainView: View {
         if let palier = StreakMilestone.palier(pour: sérieCourante) {
             messageFête = "\(palier) jours d'affilée ! 🔥"
             fêteEstPalier = true
-            AccessibilityNotification.Announcement("Série de \(palier) jours d'affilée atteinte").post()
+            AccessibilityNotification.Announcement(String(localized: "Série de \(palier) jours d'affilée atteinte")).post()
         } else {
             messageFête = "Objectif atteint ! 🎉"
             fêteEstPalier = false
-            AccessibilityNotification.Announcement("Objectif d'hydratation atteint").post()
+            AccessibilityNotification.Announcement(String(localized: "Objectif d'hydratation atteint")).post()
         }
         let apparition: Animation = reduceMotion ? .easeInOut(duration: 0.25) : .spring(response: 0.4, dampingFraction: 0.7)
         withAnimation(apparition) { fête = true }
@@ -393,7 +393,7 @@ private struct SourcesFreshnessCard: View {
     }
 
     private func sourceRow(_ title: LocalizedStringKey, icon: String, date: Date?,
-                           fallback: LocalizedStringKey, suffix: String? = nil) -> some View {
+                           fallback: LocalizedStringKey, suffix: LocalizedStringKey? = nil) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 13, weight: .semibold))

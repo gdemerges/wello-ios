@@ -75,7 +75,7 @@ struct DayDetailView: View {
     }
 
     /// Sous-titre : provenance pour l'eau/HealthKit, hydratation effective si le coefficient ≠ 1.0.
-    private func sousTitre(_ prise: HydrationLog, effectifAffiché: Bool) -> String {
+    private func sousTitre(_ prise: HydrationLog, effectifAffiché: Bool) -> LocalizedStringKey {
         if prise.source == "healthkit" { return "depuis Santé" }
         if effectifAffiché { return "≈ \(prise.effectiveML) ml hydratants" }
         return "saisie dans Wello"
