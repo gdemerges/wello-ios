@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import WelloKit
 
@@ -6,28 +7,61 @@ struct HydrationStatsTests {
 
     private func jour(_ bu: Int, _ obj: Int) -> DailyTotal { DailyTotal(consumedML: bu, goalML: obj) }
 
+    private let fin = Date(timeIntervalSince1970: 1_700_000_000)
+    /// Date des totaux (récent → ancien) à partir d'hier, aux décalages donnés (contigus par défaut).
+    private func dater(_ jours: [DailyTotal], décalages: [Int]? = nil) -> [DatedTotal] {
+        zip(jours, décalages ?? Array(1...max(1, jours.count))).map {
+            DatedTotal(date: Calendar.current.date(byAdding: .day, value: -$1, to: fin)!, total: $0)
+        }
+    }
+    private let atteint = DailyTotal(consumedML: 2000, goalML: 2000)
+    private let raté = DailyTotal(consumedML: 500, goalML: 2000)
+
+    @Test("Série : un jour sans donnée l'interrompt")
+    func sérieTrou() {
+        let jours = dater([atteint, atteint, atteint, atteint, atteint], décalages: [1, 2, 9, 10, 11])
+        #expect(HydrationStats.currentStreak(jours, aujourdhui: fin) == 2)
+        #expect(HydrationStats.bestStreak(jours) == 3)
+        #expect(HydrationStats.bestStreak(jours.reversed()) == 3)
+    }
+
+    @Test("Série : aujourd'hui compte s'il est atteint, n'abîme rien sinon")
+    func sérieAujourdhui() {
+        #expect(HydrationStats.currentStreak(dater([atteint, atteint], décalages: [0, 1]), aujourdhui: fin) == 2)
+        #expect(HydrationStats.currentStreak(dater([raté, atteint], décalages: [0, 1]), aujourdhui: fin) == 1)
+        #expect(HydrationStats.currentStreak(dater([atteint], décalages: [2]), aujourdhui: fin) == 0)
+    }
+
+    @Test("Jours révolus : la journée en cours attend d'être atteinte")
+    func joursRévolus() {
+        let matin = dater([raté, atteint], décalages: [0, 1])
+        #expect(HydrationStats.joursRévolus(matin, aujourdhui: fin) == [atteint])
+        #expect(HydrationStats.joursRévolus(dater([atteint, raté], décalages: [0, 1]), aujourdhui: fin).count == 2)
+        #expect(HydrationStats.joursRévolus(dater([raté], décalages: [0]), aujourdhui: fin) == [raté])
+    }
+
     @Test("Série : jours atteints consécutifs depuis le plus récent")
     func sérieNominale() {
         // récent → ancien : atteint, atteint, raté, atteint
         let days = [jour(2600, 2500), jour(2500, 2500), jour(1000, 2500), jour(3000, 2500)]
-        #expect(HydrationStats.currentStreak(days) == 2)
+        #expect(HydrationStats.currentStreak(dater(days), aujourdhui: fin) == 2)
     }
 
     @Test("Série : tous atteints")
     func sérieComplète() {
         let days = [jour(2600, 2500), jour(2700, 2500), jour(2500, 2500)]
-        #expect(HydrationStats.currentStreak(days) == 3)
+        #expect(HydrationStats.currentStreak(dater(days), aujourdhui: fin) == 3)
     }
 
     @Test("Série : le jour le plus récent raté → 0")
     func sérieRompue() {
         let days = [jour(1000, 2500), jour(2600, 2500)]
-        #expect(HydrationStats.currentStreak(days) == 0)
+        #expect(HydrationStats.currentStreak(dater(days), aujourdhui: fin) == 0)
     }
 
     @Test("Série : liste vide → 0")
     func sérieVide() {
-        #expect(HydrationStats.currentStreak([]) == 0)
+        #expect(HydrationStats.currentStreak(dater([]), aujourdhui: fin) == 0)
     }
 
     @Test("Moyenne sur les N derniers jours")
@@ -57,7 +91,7 @@ struct HydrationStatsTests {
 
     @Test("bestStreak : liste vide → 0")
     func recordVide() {
-        #expect(HydrationStats.bestStreak([]) == 0)
+        #expect(HydrationStats.bestStreak(dater([])) == 0)
     }
 
     @Test("bestStreak : record au milieu d'une séquence")
@@ -65,13 +99,13 @@ struct HydrationStatsTests {
         // ✓ ✗ ✓ ✓ ✓ ✗ ✓  → record = 3
         let days = [jour(2600, 2500), jour(1000, 2500), jour(2600, 2500), jour(2600, 2500),
                     jour(2600, 2500), jour(1000, 2500), jour(2600, 2500)]
-        #expect(HydrationStats.bestStreak(days) == 3)
+        #expect(HydrationStats.bestStreak(dater(days)) == 3)
     }
 
     @Test("bestStreak : tous atteints → n")
     func recordComplet() {
         let days = [jour(2600, 2500), jour(2700, 2500), jour(2800, 2500)]
-        #expect(HydrationStats.bestStreak(days) == 3)
+        #expect(HydrationStats.bestStreak(dater(days)) == 3)
     }
 
     @Test("DayPeriod.from : bornes des tranches")

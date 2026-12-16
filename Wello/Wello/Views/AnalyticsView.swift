@@ -104,7 +104,7 @@ struct AnalyticsView: View {
                 tendanceMétéoCard()
                 tauxCard(totals)
                 tendanceCard(totals)
-                meilleureSérieCard(totals)
+                meilleureSérieCard()
                 répartitionCard(répartition)
                 boissonsCard()
                 insightsCard(répartition)
@@ -117,9 +117,10 @@ struct AnalyticsView: View {
 
     /// Totaux jour (consommé vs objectif), du plus récent au plus ancien. Le consommé est lu sur
     /// le `DailyGoal` lui-même (`consumedML`, maintenu par `HydrationStore`) : plus besoin de
-    /// réagréger l'historique complet des prises à chaque rendu.
+    /// réagréger l'historique complet des prises à chaque rendu. La journée en cours n'y figure
+    /// qu'une fois l'objectif atteint.
     private func totalsParJour() -> [DailyTotal] {
-        objectifs.map { DailyTotal(consumedML: $0.consumedML, goalML: $0.totalML) }
+        HydrationStats.joursRévolus(objectifs.map(\.totalDaté), aujourdhui: .now)
     }
 
     /// Borne basse de la fenêtre analysée, réévaluée au rendu (la `@Query` est bornée à
@@ -286,8 +287,8 @@ struct AnalyticsView: View {
         .accessibilityLabel("Tendance : moyenne 7 jours \(litres(moy7)), \(étatA11y)")
     }
 
-    private func meilleureSérieCard(_ totals: [DailyTotal]) -> some View {
-        let record = HydrationStats.bestStreak(totals)
+    private func meilleureSérieCard() -> some View {
+        let record = HydrationStats.bestStreak(objectifs.map(\.totalDaté))
         return VoilePanel {
             HStack(spacing: 14) {
                 Image(systemName: "flame.fill")

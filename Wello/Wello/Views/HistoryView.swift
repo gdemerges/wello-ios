@@ -321,20 +321,15 @@ struct HistoryView: View {
 
     // MARK: Stats
 
+    /// Totaux servant aux moyennes et au bilan (journée en cours exclue tant qu'elle est inachevée).
     private var totals: [DailyTotal] {
-        objectifsVisibles.map { DailyTotal(consumedML: $0.consumedML, goalML: $0.totalML) }
+        HydrationStats.joursRévolus(objectifsVisibles.map(\.totalDaté), aujourdhui: .now)
     }
 
     private var série: Int {
         // Bornée à la fenêtre visible : pour un utilisateur gratuit la série est donc plafonnée
         // aux 7 derniers jours (comportement voulu, upsell naturel vers Wello+).
-        var liste = objectifsVisibles.map { (date: $0.date,
-                                     total: DailyTotal(consumedML: $0.consumedML, goalML: $0.totalML)) }
-        // Un « aujourd'hui » encore en cours ne casse pas la série.
-        if let premier = liste.first, !premier.total.reached, Calendar.current.isDateInToday(premier.date) {
-            liste.removeFirst()
-        }
-        return HydrationStats.currentStreak(liste.map(\.total))
+        HydrationStats.currentStreak(objectifsVisibles.map(\.totalDaté), aujourdhui: .now)
     }
 
     private var statsCard: some View {

@@ -789,7 +789,7 @@ final class HydrationStore {
         goal.consumedML = ml
     }
 
-    /// Recalcule la série d'objectifs atteints : jours passés contigus (depuis les `DailyGoal`,
+    /// Recalcule la série d'objectifs atteints : jours passés contigus au calendrier (depuis les `DailyGoal`,
     /// qui portent désormais leur propre consommé), plus aujourd'hui s'il est atteint. Un seul
     /// fetch, borné à `joursSérie` — les prises ne sont plus relues du tout.
     private func rafraîchirSérie() {
@@ -801,11 +801,11 @@ final class HydrationStore {
             predicate: #Predicate { $0.date >= horizon && $0.date < aujourdhui },
             sortBy: [SortDescriptor(\.date, order: .reverse)])
         let passés = ((try? modelContext.fetch(objectifsPassés)) ?? [])
-            .map { DailyTotal(consumedML: $0.consumedML, goalML: $0.totalML) }
+            .map(\.totalDaté)
 
         let objectifDuJour = breakdown?.totalML ?? 0
         let atteintAujourdhui = objectifDuJour > 0 && consomméAujourdhui >= objectifDuJour
-        sérieCourante = HydrationStats.currentStreak(passés) + (atteintAujourdhui ? 1 : 0)
+        sérieCourante = HydrationStats.currentStreak(passés, aujourdhui: aujourdhui) + (atteintAujourdhui ? 1 : 0)
     }
 
     /// Construit le mirroir d'état destiné à la Watch à partir de l'objectif/consommé du jour,

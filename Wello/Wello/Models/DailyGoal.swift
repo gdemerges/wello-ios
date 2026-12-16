@@ -48,6 +48,11 @@ final class DailyGoal {
 }
 
 extension DailyGoal {
+    /// Forme attendue par `HydrationStats`.
+    var totalDaté: DatedTotal {
+        DatedTotal(date: date, total: DailyTotal(consumedML: consumedML, goalML: totalML))
+    }
+
     /// Part stable de l'objectif : sans activité, météo ni altitude, propres à leur journée.
     var socleML: Int {
         min(HydrationCalculator.Constantes.plafondGlobal, max(0, baseML + lifeStageBonusML + renalBonusML

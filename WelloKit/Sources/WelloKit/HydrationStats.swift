@@ -1,3 +1,5 @@
+import Foundation
+
 /// Total d'un jour : consommé vs objectif. Brique des statistiques d'historique.
 public struct DailyTotal: Sendable, Equatable {
     public let consumedML: Int
@@ -10,6 +12,17 @@ public struct DailyTotal: Sendable, Equatable {
 
     /// Objectif atteint ce jour-là.
     public var reached: Bool { goalML > 0 && consumedML >= goalML }
+}
+
+/// Total d'un jour situé au calendrier : les séries ont besoin de voir les trous.
+public struct DatedTotal: Sendable, Equatable {
+    public let date: Date
+    public let total: DailyTotal
+
+    public init(date: Date, total: DailyTotal) {
+        self.date = date
+        self.total = total
+    }
 }
 
 /// Progression cumulée sur une période (semaine/mois en cours) : somme du consommé vs somme des
@@ -36,14 +49,29 @@ public struct PeriodGoal: Sendable, Equatable {
 /// Statistiques d'hydratation dérivées d'une suite de jours. Fonctions pures, testables.
 public enum HydrationStats {
 
-    /// Série de jours consécutifs ayant atteint l'objectif, en partant du plus récent.
-    /// `days` doit être ordonné du plus récent au plus ancien.
-    public static func currentStreak(_ days: [DailyTotal]) -> Int {
+    /// Série en cours : jours **calendaires** consécutifs ayant atteint l'objectif. Un « aujourd'hui »
+    /// encore en cours ne la casse pas ; un jour sans donnée, si. `jours` du plus récent au plus ancien.
+    public static func currentStreak(_ jours: [DatedTotal], aujourdhui: Date,
+                                     calendar: Calendar = .current) -> Int {
         var n = 0
-        for d in days {
-            if d.reached { n += 1 } else { break }
+        var attendu = calendar.startOfDay(for: aujourdhui)
+        func reculer() { attendu = calendar.date(byAdding: .day, value: -1, to: attendu) ?? .distantPast }
+        // Aujourd'hui absent ou pas encore atteint : la série s'évalue depuis hier.
+        if jours.first(where: { calendar.isDate($0.date, inSameDayAs: attendu) })?.total.reached != true { reculer() }
+        for j in jours where calendar.startOfDay(for: j.date) <= attendu {
+            guard calendar.isDate(j.date, inSameDayAs: attendu), j.total.reached else { break }
+            n += 1
+            reculer()
         }
         return n
+    }
+
+    /// Totaux à retenir pour les moyennes et les taux : la journée en cours n'y entre qu'une fois
+    /// l'objectif atteint, sinon tout paraît en baisse chaque matin. Seul jour connu, il est gardé.
+    public static func joursRévolus(_ jours: [DatedTotal], aujourdhui: Date,
+                                    calendar: Calendar = .current) -> [DailyTotal] {
+        let révolus = jours.filter { $0.total.reached || !calendar.isDate($0.date, inSameDayAs: aujourdhui) }
+        return (révolus.isEmpty ? jours : révolus).map(\.total)
     }
 
     /// Moyenne du consommé (ml) sur les `lastN` jours les plus récents.
@@ -62,18 +90,20 @@ public enum HydrationStats {
         return Double(atteints) / Double(days.count)
     }
 
-    /// Plus longue série de jours consécutifs atteints, sur toute la liste fournie.
-    /// Indépendant du sens d'ordre (ne dépend que de la contiguïté dans la liste passée).
-    public static func bestStreak(_ days: [DailyTotal]) -> Int {
+    /// Plus longue série de jours calendaires consécutifs atteints. `jours` trié par date, dans un
+    /// sens ou dans l'autre ; un jour sans donnée interrompt la série.
+    public static func bestStreak(_ jours: [DatedTotal], calendar: Calendar = .current) -> Int {
         var record = 0
         var courant = 0
-        for d in days {
-            if d.reached {
-                courant += 1
-                record = max(record, courant)
-            } else {
-                courant = 0
-            }
+        var précédent: Date?
+        for j in jours {
+            let jour = calendar.startOfDay(for: j.date)
+            let contigu = précédent.map {
+                abs(calendar.dateComponents([.day], from: $0, to: jour).day ?? 0) == 1
+            } ?? false
+            courant = j.total.reached ? (contigu ? courant + 1 : 1) : 0
+            record = max(record, courant)
+            précédent = jour
         }
         return record
     }
