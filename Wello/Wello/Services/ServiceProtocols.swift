@@ -40,6 +40,8 @@ protocol HealthKitServicing: Sendable {
     func prisesEauExternes(depuis date: Date) async -> [PriseEauExterne]
     /// Date de fin du workout le plus récent, ou nil. Sert à détecter une séance fraîchement terminée.
     func dernierWorkoutTerminé() async -> Date?
+    /// Séances depuis `date`, pour repérer les habitudes (briefing du matin). Vide si refusé.
+    func séancesPassées(depuis date: Date) async -> [SéancePassée]
     /// Périodes de sommeil (asleep) depuis `date`, pour déduire la fenêtre d'éveil.
     /// Vide si refusé/indisponible.
     func périodesSommeil(depuis date: Date) async -> [PériodeSommeil]
@@ -76,6 +78,12 @@ protocol WatchSyncing: Sendable {
     func pousser(_ snapshot: WatchSyncSnapshot)
 }
 
+/// Briefing prêt à être notifié : son texte est propre au jour visé.
+struct BriefingProgrammé: Sendable, Equatable {
+    let date: Date
+    let corps: String
+}
+
 /// Planification des rappels d'hydratation.
 protocol NotificationServicing: Sendable {
     func requestAuthorization() async -> Bool
@@ -91,6 +99,8 @@ protocol NotificationServicing: Sendable {
                                     consomméML: Int, fenêtre: FenêtreÉveil) async
     /// Programme (idempotent) la notification hebdomadaire de bilan (dimanche soir, récurrente).
     func programmerBilanHebdomadaire() async
+    /// Remplace les briefings du matin programmés (liste vide = aucun).
+    func programmerBriefings(_ briefings: [BriefingProgrammé]) async
     /// Programme un rappel post-séance (+500 ml dans l'heure).
     func programmerRappelPostSéance() async
     /// Reprogramme un rappel « plus tard » dans 1h (action snooze depuis une notification).

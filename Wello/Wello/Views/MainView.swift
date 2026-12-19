@@ -62,6 +62,10 @@ struct MainView: View {
                     }
                     .padding(.top, 8)
 
+                    if let briefing = store.briefing {
+                        BriefingCard(briefing: briefing).padding(.horizontal)
+                    }
+
                     // Aux tailles d'accessibilité, quatre boutons sur une ligne tronquaient leur texte.
                     Group {
                         if tailleTexte.isAccessibilitySize {
@@ -441,6 +445,36 @@ private struct SourcesFreshnessCard: View {
                         .font(.system(.caption2, design: .rounded))
                         .foregroundStyle(WelloTheme.inkSoft.opacity(0.85))
                 }
+            }
+        }
+    }
+}
+
+/// Briefing du jour : ce que la chaleur ou la séance habituelle demandera. Disparaît de lui-même une
+/// fois l'heure passée.
+private struct BriefingCard: View {
+    let briefing: Briefing
+
+    var body: some View {
+        TimelineView(.everyMinute) { timeline in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: timeline.date)
+            if briefing.estUtile(à: (c.hour ?? 0) * 60 + (c.minute ?? 0)) {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: briefing.chaleurC != nil ? "sun.max.fill" : "figure.run")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(briefing.chaleurC != nil ? .orange : WelloTheme.accentTexte)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Ta journée").font(.welloEntête).foregroundStyle(WelloTheme.ink)
+                        Text(briefing.phrase).font(.welloProseDouce).foregroundStyle(WelloTheme.inkSoft)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(16)
+                .background(WelloTheme.accent.opacity(0.10),
+                            in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .accessibilityElement(children: .combine)
             }
         }
     }

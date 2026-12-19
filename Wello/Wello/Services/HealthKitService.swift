@@ -35,8 +35,12 @@ final class HealthKitService: HealthKitServicing, @unchecked Sendable {
 
     func énergieActiveDuJour() async -> Double {
         guard HKHealthStore.isHealthDataAvailable() else { return 0 }
-        let début = Calendar.current.startOfDay(for: .now)
-        let prédicat = HKQuery.predicateForSamples(withStart: début, end: .now)
+        return await séancesPassées(depuis: Calendar.current.startOfDay(for: .now)).reduce(0) { $0 + $1.kcal }
+    }
+
+    func séancesPassées(depuis date: Date) async -> [SéancePassée] {
+        guard HKHealthStore.isHealthDataAvailable() else { return [] }
+        let prédicat = HKQuery.predicateForSamples(withStart: date, end: .now)
         let workouts: [HKWorkout] = await withCheckedContinuation { cont in
             let q = HKSampleQuery(sampleType: workoutType, predicate: prédicat,
                                   limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, _ in
@@ -46,11 +50,9 @@ final class HealthKitService: HealthKitServicing, @unchecked Sendable {
         }
         // Énergie active de chaque séance ; à défaut (séance sans énergie enregistrée),
         // estimation depuis la durée à intensité modérée (~7 kcal/min).
-        return workouts.reduce(0.0) { somme, w in
-            if let kcal = w.statistics(for: energyType)?.sumQuantity()?.doubleValue(for: .kilocalorie()) {
-                return somme + kcal
-            }
-            return somme + (w.duration / 60.0) * 7.0
+        return workouts.map { w in
+            let mesurée = w.statistics(for: energyType)?.sumQuantity()?.doubleValue(for: .kilocalorie())
+            return SéancePassée(début: w.startDate, kcal: mesurée ?? (w.duration / 60.0) * 7.0)
         }
     }
 

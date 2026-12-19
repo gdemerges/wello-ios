@@ -131,6 +131,20 @@ final class NotificationService: NotificationServicing, @unchecked Sendable {
         try? await center.add(req)
     }
 
+    func programmerBriefings(_ briefings: [BriefingProgrammé]) async {
+        let ids = (0..<HydrationStore.joursBriefing).map { "wello.briefing.\($0)" }
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+        for (id, briefing) in zip(ids, briefings) {
+            let contenu = UNMutableNotificationContent()
+            contenu.title = String(localized: "Ta journée")
+            contenu.body = briefing.corps
+            contenu.sound = .default
+            let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: briefing.date)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: id, content: contenu, trigger: trigger))
+        }
+    }
+
     func programmerRappelPostSéance() async {
         let contenu = UNMutableNotificationContent()
         contenu.title = String(localized: "Bien joué pour ta séance 💪")

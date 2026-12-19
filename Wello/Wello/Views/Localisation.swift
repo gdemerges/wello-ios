@@ -53,6 +53,30 @@ extension DayPeriod {
     }
 }
 
+extension Briefing {
+    /// Phrase de la carte d'accueil et de la notification du matin.
+    nonisolated var phrase: String {
+        let ml = Int((Double(supplémentML) / 50).rounded()) * 50   // une prévision au ml près n'a pas de sens
+        switch (chaleurC, séanceMinute.map(Self.heure)) {
+        case let (chaleur?, séance?):
+            return String(localized: "\(chaleur) °C ressentis et ta séance habituelle vers \(séance) : prévois ≈ \(ml) ml de plus qu'un jour calme.")
+        case let (nil, séance?):
+            return String(localized: "Ta séance habituelle vers \(séance) : prévois ≈ \(ml) ml de plus qu'un jour calme.")
+        case let (chaleur?, nil):
+            return String(localized: "\(chaleur) °C ressentis aujourd'hui : ≈ \(ml) ml de plus qu'un jour calme. Pars avec ta gourde.")
+        case (nil, nil):
+            return String(localized: "Prévois ≈ \(ml) ml de plus qu'un jour calme.")
+        }
+    }
+
+    /// Heure arrondie au quart d'heure, au format de l'utilisateur (« 18:30 », « 6:30 PM »).
+    nonisolated private static func heure(_ minute: Int) -> String {
+        let arrondie = min(Int((Double(minute) / 15).rounded()) * 15, 23 * 60 + 45)
+        let date = Calendar.current.date(bySettingHour: arrondie / 60, minute: arrondie % 60, second: 0, of: .now) ?? .now
+        return date.formatted(date: .omitted, time: .shortened)
+    }
+}
+
 extension AppTheme {
     /// Nommé différemment de `.label` (WelloKit) pour éviter toute ambiguïté sur l'appel voulu.
     var libelléLocalisé: String {

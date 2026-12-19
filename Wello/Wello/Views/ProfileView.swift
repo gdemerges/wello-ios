@@ -285,7 +285,14 @@ struct ProfileView: View {
                             })) {
                             label("Rappels intelligents", nil, icon: "bell.fill", teinte: WelloTheme.accentTexte)
                         }
-                        if !entitlements.isUnlocked(.adaptiveReminders) {
+                        if entitlements.isUnlocked(.adaptiveReminders) {
+                            if profil.remindersEnabled {
+                                Toggle(isOn: Binding(get: { store.briefingActivé },
+                                                     set: { store.briefingActivé = $0 })) {
+                                    label("Briefing du matin", nil, icon: "sun.horizon.fill", teinte: .orange)
+                                }
+                            }
+                        } else {
                             ligneDébloquer("Rappels adaptatifs", icon: "sparkles",
                                            teinte: WelloTheme.accentTexte)
                         }

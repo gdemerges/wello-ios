@@ -10,6 +10,8 @@ struct MockHealthKitService: HealthKitServicing {
     func supprimerEau(uuid: UUID?, ml: Int, date: Date) async {}
     func prisesEauExternes(depuis date: Date) async -> [PriseEauExterne] { [] }
     func dernierWorkoutTerminé() async -> Date? { nil }
+    var séances: [SéancePassée] = []
+    func séancesPassées(depuis date: Date) async -> [SéancePassée] { séances }
     var périodesSommeilMock: [PériodeSommeil] = []
     func périodesSommeil(depuis date: Date) async -> [PériodeSommeil] { périodesSommeilMock }
     func supprimerToutesNosPrisesEau() async {}
@@ -49,6 +51,7 @@ struct MockNotificationService: NotificationServicing {
     func planifierRappelsAdaptatifs(auxHeures heures: [Date], minutesSuivantes: [Int], objectifML: Int,
                                     consomméML: Int, fenêtre: FenêtreÉveil) async {}
     func programmerBilanHebdomadaire() async {}
+    func programmerBriefings(_ briefings: [BriefingProgrammé]) async {}
     func programmerRappelPostSéance() async {}
     func programmerSnooze() async {}
     func annulerTout() async {}

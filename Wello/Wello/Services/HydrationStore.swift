@@ -81,6 +81,14 @@ final class HydrationStore {
     /// (pas à chaque `refreshToday`) : hors du chemin critique du calcul d'objectif, elle ne doit
     /// ni ralentir le démarrage ni déclencher un fix GPS supplémentaire au réveil en arrière-plan.
     private(set) var prévisionMétéo: [PrévisionJour]?
+    /// Ce que la journée demande de plus qu'un jour calme (carte de l'accueil). `nil` : rien à dire.
+    private(set) var briefing: Briefing?
+    /// Séances des dernières semaines, relues une fois par jour : elles ne servent qu'à repérer
+    /// l'heure habituelle du sport.
+    private var séancesRécentes: (séances: [SéancePassée], jour: Date)?
+    /// Dernière position connue, en mémoire seulement : la prévision la réutilise au lieu de
+    /// relancer un relevé GPS juste après celui de la météo du jour.
+    private var dernièresCoordonnées: (latitude: Double, longitude: Double)?
     /// Cache mémoire seul (la fraîcheur de 3 jours n'a pas besoin de survivre au relaunch).
     private var prévisionCache: (jours: [PrévisionJour], capturéeÀ: Date)?
     /// Fenêtre de validité de la prévision : plus large que la météo du jour (les tendances à
@@ -105,6 +113,8 @@ final class HydrationStore {
     /// L'autorisation HealthKit n'est demandée qu'une fois par session.
     private var autorisationDemandée = false
 
+    /// Matins programmés d'avance. La prévision météo n'en couvre pas davantage.
+    nonisolated static let joursBriefing = 3
     nonisolated static let cléOnboardingFait = "wello.hasOnboarded"
     /// Ancienneté maximale d'une prise du widget encore à écrire dans Santé (écriture refusée ou
     /// appareil verrouillé : on réessaie à chaque réveil, pas indéfiniment).
@@ -122,6 +132,8 @@ final class HydrationStore {
         static let rappelsCoupésDate = "wello.rappels.coupesDate"
         /// Fin de la dernière séance déjà notifiée (dédup du rappel post-séance).
         static let dernierPostSéance = "wello.dernierPostSéance"
+        /// Briefing du matin refusé par l'utilisateur (absent = accepté).
+        static let briefingCoupé = "wello.briefing.coupe"
         /// Onboarding terminé (posé par `RootView` via `@AppStorage`).
         static let onboardingFait = HydrationStore.cléOnboardingFait
         /// Backfill de `DailyGoal.consumedML` effectué (colonne ajoutée après coup).
@@ -393,16 +405,84 @@ final class HydrationStore {
             await planifierSelonPalier(objectifML: resultat.totalML)
             await détecterPostSéance()
         }
+        await préparerBriefings(enArrièrePlan: enArrièrePlan)
     }
 
-    /// Rafraîchit `prévisionMétéo` (J+1…J+3), appelée à la demande par l'écran Analyses. Best-effort
+    // MARK: Briefing du matin
+
+    /// Notification du matin (Wello+). Le réglage vit hors du profil : c'est une préférence de
+    /// l'appareil, pas une donnée de calcul.
+    var briefingActivé: Bool {
+        get {
+            access(keyPath: \.briefingActivé)
+            return !défauts.bool(forKey: Clés.briefingCoupé)
+        }
+        set {
+            withMutation(keyPath: \.briefingActivé) { défauts.set(!newValue, forKey: Clés.briefingCoupé) }
+            Task { await programmerBriefings() }
+        }
+    }
+
+    /// Rassemble habitudes sportives et prévision, puis met à jour la carte et les notifications.
+    /// Appelé en dernier : rien ici ne doit retarder l'objectif ni les rappels.
+    private func préparerBriefings(enArrièrePlan: Bool) async {
+        let aujourdhui = Calendar.current.startOfDay(for: .now)
+        if séancesRécentes?.jour != aujourdhui,
+           let début = Calendar.current.date(byAdding: .day, value: -7 * BriefingMatin.semaines, to: aujourdhui) {
+            séancesRécentes = (await healthKit.séancesPassées(depuis: début), aujourdhui)
+        }
+        // Une séance déjà faite aujourd'hui est dans l'objectif : elle n'est plus à annoncer.
+        let séance = (dernièreÉnergie ?? 0) > 0 ? nil : séanceProbable(aujourdhui)
+        briefing = préparerBriefing(météo: météoCachéeValide(fenêtre: nil)?.snapshot, séance: séance)
+        // Hors du premier plan, pas de GPS : on garde la prévision déjà relevée.
+        if !enArrièrePlan { await rafraîchirPrévisionMétéo() }
+        await programmerBriefings()
+    }
+
+    private func séanceProbable(_ jour: Date) -> SéanceProbable? {
+        BriefingMatin.séanceProbable(le: jour, historique: séancesRécentes?.séances ?? [])
+    }
+
+    private func préparerBriefing(météo: WeatherSnapshot?, séance: SéanceProbable?) -> Briefing? {
+        let profil = profilCourant()
+        guard let sexe = profil.sexe else { return nil }
+        return BriefingMatin.préparer(entrées: entrées(profil, sexe: sexe, énergie: 0, météo: nil),
+                                      météo: météo, séance: séance)
+    }
+
+    /// Programme les prochains matins, une demi-heure après le réveil habituel. Un jour sans chaleur
+    /// ni séance reste silencieux. Ne relit rien de Santé ni de la météo.
+    private func programmerBriefings() async {
+        guard briefingActivé, profilCourant().remindersEnabled, rappelsAdaptatifsDébloqués() else {
+            await notifications.programmerBriefings([])
+            return
+        }
+        let cal = Calendar.current
+        let aujourdhui = cal.startOfDay(for: .now)
+        let minute = (étatRappels.fenêtre ?? .défaut).réveilMin + 30
+        let briefings = (1...Self.joursBriefing).compactMap { j -> BriefingProgrammé? in
+            guard let jour = cal.date(byAdding: .day, value: j, to: aujourdhui),
+                  let heure = cal.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: jour)
+            else { return nil }
+            let météo = prévisionCache?.jours.first { cal.isDate($0.date, inSameDayAs: jour) }
+                .map { WeatherSnapshot(apparentTemperatureC: $0.apparentTemperatureC) }
+            guard let b = préparerBriefing(météo: météo, séance: séanceProbable(jour)), b.estUtile(à: minute)
+            else { return nil }
+            return BriefingProgrammé(date: heure, corps: b.phrase)
+        }
+        await notifications.programmerBriefings(briefings)
+    }
+
+    /// Rafraîchit `prévisionMétéo` (J+1…J+3), pour les Analyses et le briefing du matin. Best-effort
     /// et silencieuse : une localisation/réseau indisponible laisse simplement la carte masquée.
     func rafraîchirPrévisionMétéo() async {
         if let cache = prévisionCache, Date.now.timeIntervalSince(cache.capturéeÀ) < Self.fenêtrePrévision {
             prévisionMétéo = cache.jours
             return
         }
-        guard let coords = await location.coordonnéesActuelles() else { return }
+        var position = dernièresCoordonnées
+        if position == nil { position = await location.coordonnéesActuelles() }
+        guard let coords = position else { return }
         guard let jours = await weather.prévisionTroisJours(latitude: coords.latitude, longitude: coords.longitude) else { return }
         prévisionCache = (jours, .now)
         prévisionMétéo = jours
@@ -420,6 +500,7 @@ final class HydrationStore {
         }
         guard autoriserGPS else { return (nil, false, nil) }
         guard let coords = await location.coordonnéesActuelles() else { return (nil, false, nil) }
+        dernièresCoordonnées = coords
         let snapshot = await weather.météoDuJour(latitude: coords.latitude, longitude: coords.longitude)
         if let snapshot {
             let capturéeÀ = mémoriserMétéo(snapshot)
@@ -522,6 +603,7 @@ final class HydrationStore {
         await notifications.désactiverPourLaJournée()
         // Ne repose que les jours suivants : « coupé aujourd'hui » ne veut pas dire « pour toujours ».
         if let objectif = breakdown?.totalML { await planifierSelonPalier(objectifML: objectif) }
+        await programmerBriefings()
     }
 
     /// Réactive les rappels coupés pour aujourd'hui et les replanifie immédiatement.
@@ -796,6 +878,7 @@ final class HydrationStore {
         météoCache = nil
         prévisionCache = nil
         prévisionMétéo = nil
+        briefing = nil
         rattrapage = nil
         dernierRefresh = nil
         jourObjectif = nil
