@@ -50,6 +50,7 @@ struct SaisiePriseView: View {
         }
     }
 
+    private var parDescription: Bool { premium && !corrige && InterprèteBoissons.disponible }
     private var premium: Bool { entitlements.isUnlocked(.customDrinks) }
     private var corrige: Bool { if case .correction = mode { true } else { false } }
     private var coefficient: Double {
@@ -61,6 +62,10 @@ struct SaisiePriseView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
+                    if parDescription {
+                        DescriptionBoissons(surUneBoisson: { ml = $0.ml; drink = $0.boisson },
+                                            surAjout: ajouter)
+                    }
                     quantité
                     contenances
                     if premium { boissons }
@@ -88,7 +93,7 @@ struct SaisiePriseView: View {
                 PaywallView(bénéfice: "Bois ce que tu veux, compté juste")
             }
         }
-        .presentationDetents(tailleTexte.isAccessibilitySize ? [.large] : [.height(510), .large])
+        .presentationDetents(tailleTexte.isAccessibilitySize ? [.large] : [.height(parDescription ? 590 : 510), .large])
     }
 
     private var titre: LocalizedStringKey {
@@ -272,6 +277,19 @@ struct SaisiePriseView: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
         }
+    }
+
+    /// Boissons reconnues dans une phrase : toutes à l'heure affichée par la feuille.
+    private func ajouter(_ boissons: [BoissonDécrite]) {
+        guard case .ajout(let jour) = mode else { return }
+        let date = !heureRéglée && Calendar.current.isDateInToday(jour) ? nil : heure
+        let prises = boissons.map { ($0.ml, $0.boisson, drinks.coefficient(for: $0.boisson)) }
+        Task {
+            for (ml, drink, coefficient) in prises {
+                await store.log(ml: ml, drink: drink, coefficient: coefficient, date: date)
+            }
+        }
+        dismiss()
     }
 
     private func valider() {
