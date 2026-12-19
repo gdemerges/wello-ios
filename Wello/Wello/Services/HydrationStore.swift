@@ -797,6 +797,24 @@ final class HydrationStore {
         }
     }
 
+    /// Fusionne une sauvegarde, puis recalcule la journée. En cas d'échec, la base est laissée telle
+    /// qu'elle était.
+    func restaurer(_ s: Sauvegarde) async throws -> SauvegardeService.Bilan {
+        tâcheRecalcul?.cancel()
+        try modelContext.save()   // point de retour : `rollback` ne doit défaire que la fusion
+        let bilan: SauvegardeService.Bilan
+        do {
+            bilan = try SauvegardeService.fusionner(s, dans: modelContext, profil: profilCourant())
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
+        propagerChangement()
+        if !profilCourant().remindersEnabled { await notifications.annulerTout() }
+        await refreshToday(force: true)
+        return bilan
+    }
+
     /// Recharge toutes les timelines de widget : à appeler après tout changement du consommé
     /// ou de l'objectif du jour.
     private func rechargerWidgets() {

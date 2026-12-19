@@ -367,6 +367,7 @@ struct ProfileView: View {
                         .listRowBackground(WelloTheme.card)
                     }
 
+                    SauvegardeSection()
                     aideSection
                     confidentialitéSection
                 }

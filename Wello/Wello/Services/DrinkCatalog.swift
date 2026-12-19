@@ -41,6 +41,15 @@ final class DrinkCatalog {
         persist()
     }
 
+    /// Coefficients modifiés par l'utilisateur, pour la sauvegarde.
+    var personnalisés: [String: Double] { overrides }
+
+    /// Reprend les coefficients d'une sauvegarde (déjà validés) par-dessus les actuels.
+    func restaurer(_ coefficients: [String: Double]) {
+        overrides.merge(coefficients) { _, restauré in restauré }
+        persist()
+    }
+
     private func persist() {
         defaults.set(overrides, forKey: Self.key)
     }
