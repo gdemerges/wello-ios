@@ -6,8 +6,8 @@ import WelloKit
 enum WelloLinks {
     /// EULA standard Apple : accepté par App Review, rien à héberger.
     static let conditions = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
-    /// TODO pré-publication : héberger `docs/legal/privacy-policy.md` et remplacer cette URL.
-    static let confidentialité = URL(string: "https://wello.app/confidentialite")!
+    /// Site du dépôt `wello-web` (Cloudflare Pages), copie de `docs/legal/privacy-policy.md`.
+    static let confidentialité = URL(string: "https://wello.pages.dev/confidentialite")!
 }
 
 /// Carte de teasing réutilisable (gating contextuel) : invite à passer Wello+.
