@@ -223,12 +223,14 @@ struct HydrationStoreTests {
     /// Mock HealthKit qui expose des prises « externes » configurables (imports d'autres apps/Watch).
     private struct HKExternes: HealthKitServicing {
         var externes: [PriseEauExterne] = []
+        var séances: [SéancePassée] = []
         func requestAuthorization() async {}
         func énergieActiveDuJour() async -> Double { 0 }
         func écrireEau(ml: Int, date: Date) async -> UUID? { nil }
         func supprimerEau(uuid: UUID?, ml: Int, date: Date) async {}
         func prisesEauExternes(depuis date: Date) async -> [PriseEauExterne] { externes }
         func dernierWorkoutTerminé() async -> Date? { nil }
+        func séancesPassées(depuis date: Date) async -> [SéancePassée] { séances }
         func périodesSommeil(depuis date: Date) async -> [PériodeSommeil] { [] }
         func supprimerToutesNosPrisesEau() async {}
         func observerEnArrièrePlan(_ surChangement: @escaping @Sendable (ChangementSanté) async -> Void) {}
@@ -356,6 +358,8 @@ struct HydrationStoreTests {
     /// HealthKit espion : compte les écritures et les suppressions.
     private final class HKEspion: HealthKitServicing, @unchecked Sendable {
         var écrits: [Int] = []
+        var séances: [SéancePassée] = []
+        var finSéance: Date?
         var supprimés: [UUID] = []
         var pendantÉcriture: (@MainActor () async -> Void)?
         func requestAuthorization() async {}
@@ -367,7 +371,8 @@ struct HydrationStoreTests {
         }
         func supprimerEau(uuid: UUID?, ml: Int, date: Date) async { if let uuid { supprimés.append(uuid) } }
         func prisesEauExternes(depuis date: Date) async -> [PriseEauExterne] { [] }
-        func dernierWorkoutTerminé() async -> Date? { nil }
+        func dernierWorkoutTerminé() async -> Date? { finSéance }
+        func séancesPassées(depuis date: Date) async -> [SéancePassée] { séances }
         func périodesSommeil(depuis date: Date) async -> [PériodeSommeil] { [] }
         func supprimerToutesNosPrisesEau() async {}
         func observerEnArrièrePlan(_ surChangement: @escaping @Sendable (ChangementSanté) async -> Void) {}
@@ -400,13 +405,19 @@ struct HydrationStoreTests {
 
     private final class NotifsEspion: NotificationServicing, @unchecked Sendable {
         var muets: [Bool] = []
+        var consommés: [Int] = []
+        var briefings: [BriefingProgrammé] = []
+        var postSéance = 0
         func requestAuthorization() async -> Bool { true }
         func autorisationAccordée() async -> Bool { true }
-        func planifierRappels(objectifML: Int, consomméML: Int, muetAujourdhui: Bool) async { muets.append(muetAujourdhui) }
+        func planifierRappels(objectifML: Int, consomméML: Int, muetAujourdhui: Bool) async {
+            muets.append(muetAujourdhui); consommés.append(consomméML)
+        }
         func planifierRappelsAdaptatifs(auxHeures heures: [Date], minutesSuivantes: [Int], objectifML: Int,
                                         consomméML: Int, fenêtre: FenêtreÉveil) async {}
         func programmerBilanHebdomadaire() async {}
-        func programmerRappelPostSéance() async {}
+        func programmerBriefings(_ b: [BriefingProgrammé]) async { briefings = b }
+        func programmerRappelPostSéance() async { postSéance += 1 }
         func programmerSnooze() async {}
         func annulerTout() async {}
         func désactiverPourLaJournée() async {}
@@ -421,6 +432,90 @@ struct HydrationStoreTests {
         await s.refreshToday(force: true)
         await s.couperRappelsAujourdhui()
         #expect(notifs.muets == [false, true])
+    }
+
+    /// Prise écrite dans la base par l'extension pendant que l'app dort : à son retour, les rappels
+    /// doivent repartir du nouveau total, même dans la fenêtre de throttle.
+    @Test func priseHorsAppReplanifieLesRappels() async {
+        let ctx = contexteVierge()
+        let notifs = NotifsEspion()
+        let s = store(ctx, notifications: notifs)
+        s.profilCourant().sexe = .homme
+        await s.refreshToday(force: true)
+        ctx.insert(HydrationLog(amountML: 900, source: "widget"))
+        await s.refreshToday()
+        #expect(notifs.consommés.last == 900)
+    }
+
+    @Test func priseDuWidgetPasseParLeStore() async throws {
+        let ctx = contexteVierge()
+        let notifs = NotifsEspion()
+        let hk = HKEspion()
+        let s = store(ctx, healthKit: hk, notifications: notifs)
+        s.profilCourant().sexe = .homme
+        #expect(try await s.enregistrerPriseExterne(ml: 250) == 250)
+        #expect(hk.écrits == [250])
+        #expect(notifs.consommés == [250])
+        #expect(logs(ctx).first?.source == "widget")
+    }
+
+    @Test func rappelPostSéanceRespecteLaCoupure() async {
+        let ctx = contexteVierge()
+        let notifs = NotifsEspion()
+        let hk = HKEspion()
+        hk.finSéance = .now.addingTimeInterval(-60)
+        let s = store(ctx, healthKit: hk, notifications: notifs)
+        s.profilCourant().sexe = .homme
+        await s.couperRappelsAujourdhui()
+        await s.refreshToday(force: true)
+        #expect(notifs.postSéance == 0)
+    }
+
+    // MARK: Briefing
+
+    @Test func briefingProgramméLesJoursChaudsSeulement() async {
+        for (adaptatif, attendus) in [(true, 2), (false, 0)] {       // prévision : 34, 29 et 22 °C
+            let ctx = contexteVierge()
+            let notifs = NotifsEspion()
+            let s = store(ctx, healthKit: HKEspion(), notifications: notifs, adaptatif: adaptatif)
+            s.profilCourant().sexe = .homme
+            await s.refreshToday(force: true)
+            #expect(notifs.briefings.count == attendus)
+            #expect(s.briefing?.chaleurC == 33)
+            if adaptatif {
+                s.briefingActivé = false
+                await s.log(ml: 100)
+                try? await Task.sleep(for: .milliseconds(200))
+                #expect(notifs.briefings.isEmpty)
+            }
+        }
+    }
+
+    // MARK: Sauvegarde
+
+    @Test func restaurerAjouteSansDoublerNiSupprimer() async throws {
+        let source = contexteVierge()
+        let a = storeBaseSeule(source, sexe: .femme)
+        a.profilCourant().quickAdd1 = 200
+        await a.refreshToday(force: true)
+        let hier = jourPassé(source)
+        await a.log(ml: 300)
+        await a.log(ml: 500, date: hier.addingTimeInterval(43_200))
+        let fichier = try SauvegardeService.contenu(de: source, coefficients: ["coffee": 0.9]).encoder()
+
+        let cible = contexteVierge()
+        let b = storeBaseSeule(cible, sexe: .homme)
+        await b.log(ml: 100)
+        let s = try Sauvegarde.décoder(fichier)
+        #expect(try await b.restaurer(s) == .init(prises: 2, jours: 1))   // aujourd'hui existe déjà
+        #expect(b.consomméAujourdhui == 400)
+        #expect(goal(cible, hier)?.consumedML == 500)
+        #expect(b.profilCourant().sexe == .femme)
+        #expect(b.profilCourant().quickAdds == [200, 250, 500])
+        #expect(b.breakdown?.baseML == 1600)
+
+        #expect(try await b.restaurer(s) == .init(prises: 0, jours: 0))
+        #expect(logs(cible).count == 3)
     }
 
     // MARK: Droit Wello+
