@@ -24,6 +24,13 @@ struct ÉtatRappels: Sendable, Equatable {
     var fenêtre: FenêtreÉveil?
 }
 
+/// Prochaine séance habituelle (aujourd'hui ou dans les 3 jours), pour le plan de boisson.
+struct SéanceÀVenir: Sendable, Equatable {
+    let date: Date
+    let minutes: Int
+    let ressentiC: Double?
+}
+
 /// Fraîcheur des données qui alimentent l'objectif et le consommé.
 struct ÉtatSourcesHydratation: Sendable, Equatable {
     var objectifCalculéÀ: Date?
@@ -83,6 +90,9 @@ final class HydrationStore {
     private(set) var prévisionMétéo: [PrévisionJour]?
     /// Ce que la journée demande de plus qu'un jour calme (carte de l'accueil). `nil` : rien à dire.
     private(set) var briefing: Briefing?
+    private(set) var prochaineSéance: SéanceÀVenir?
+    /// Tests de transpiration. Portés par le store : effacement et restauration passent par lui.
+    let transpiration: TranspirationStore
     /// Séances des dernières semaines, relues une fois par jour : elles ne servent qu'à repérer
     /// l'heure habituelle du sport.
     private var séancesRécentes: (séances: [SéancePassée], jour: Date)?
@@ -193,6 +203,7 @@ final class HydrationStore {
         self.rappelsAdaptatifsDébloqués = rappelsAdaptatifsDébloqués
         self.défauts = défauts
         self.liveActivity = LiveActivityManager(défauts: défauts)
+        self.transpiration = TranspirationStore(défauts: défauts)
         self.rappelsCoupésAujourdhui = Self.rappelsCoupésEncoreValide(défauts)
         backfillConsomméSiNécessaire()
         self.consomméAujourdhui = consommé(du: .now)
@@ -436,7 +447,47 @@ final class HydrationStore {
         briefing = préparerBriefing(météo: météoCachéeValide(fenêtre: nil)?.snapshot, séance: séance)
         // Hors du premier plan, pas de GPS : on garde la prévision déjà relevée.
         if !enArrièrePlan { await rafraîchirPrévisionMétéo() }
+        prochaineSéance = séanceÀVenir(maintenant: .now)
         await programmerBriefings()
+    }
+
+    // MARK: Séance et transpiration
+
+    private func séanceÀVenir(maintenant: Date) -> SéanceÀVenir? {
+        let cal = Calendar.current
+        for j in 0...Self.joursBriefing {
+            // Déjà fait du sport aujourd'hui : la séance habituelle est passée.
+            if j == 0, (dernièreÉnergie ?? 0) > 0 { continue }
+            guard let jour = cal.date(byAdding: .day, value: j, to: cal.startOfDay(for: maintenant)),
+                  let s = séanceProbable(jour),
+                  let date = cal.date(bySettingHour: s.minute / 60, minute: s.minute % 60, second: 0, of: jour),
+                  date > maintenant else { continue }
+            let ressenti = j == 0 ? ressentiDuJour
+                : prévisionCache?.jours.first { cal.isDate($0.date, inSameDayAs: jour) }?.apparentTemperatureC
+            // Arrondie au quart d'heure, comme le réglage du plan.
+            let durée = s.durée > 0 ? Int((Double(s.durée) / 15).rounded()) * 15 : 60
+            return SéanceÀVenir(date: date, minutes: min(max(durée, PlanSéance.durées.lowerBound), PlanSéance.durées.upperBound),
+                                ressentiC: ressenti)
+        }
+        return nil
+    }
+
+    /// Ressenti maximal du jour, s'il a été relevé.
+    var ressentiDuJour: Double? { météoCachéeValide(fenêtre: nil)?.snapshot.apparentTemperatureC }
+
+    /// Dernier poids connu : dernier test, sinon celui du profil.
+    var poidsConnu: Double { transpiration.mesures.first?.aprèsKg ?? profilCourant().bodyWeightKg }
+
+    /// Volume réellement bu depuis `date`, toutes boissons (sans coefficient d'hydratation).
+    func buDepuis(_ date: Date) -> Int {
+        let logs = (try? modelContext.fetch(FetchDescriptor<HydrationLog>(predicate: #Predicate { $0.loggedAt >= date }))) ?? []
+        return logs.reduce(0) { $0 + $1.amountML }
+    }
+
+    /// Durée de sport enregistrée dans Santé depuis `date`, ou nil.
+    func minutesDeSéance(depuis date: Date) async -> Int? {
+        let total = await healthKit.séancesPassées(depuis: date).reduce(0) { $0 + $1.minutes }
+        return total > 0 ? total : nil
     }
 
     private func séanceProbable(_ jour: Date) -> SéanceProbable? {
@@ -879,6 +930,8 @@ final class HydrationStore {
         prévisionCache = nil
         prévisionMétéo = nil
         briefing = nil
+        prochaineSéance = nil
+        transpiration.effacer()
         rattrapage = nil
         dernierRefresh = nil
         jourObjectif = nil
@@ -912,6 +965,7 @@ final class HydrationStore {
             modelContext.rollback()
             throw error
         }
+        transpiration.fusionner(s.transpiration ?? [])
         propagerChangement()
         if !profilCourant().remindersEnabled { await notifications.annulerTout() }
         await refreshToday(force: true)

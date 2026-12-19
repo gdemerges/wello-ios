@@ -13,21 +13,23 @@ enum SauvegardeService {
 
     /// Écrit la sauvegarde dans un fichier temporaire, effacé par `HydrationExporter.nettoyer()` une
     /// fois partagé.
-    static func créer(dans ctx: ModelContext, coefficients: [String: Double]) throws -> URL {
+    static func créer(dans ctx: ModelContext, coefficients: [String: Double],
+                      transpiration: [MesureTranspiration] = []) throws -> URL {
         let jour = Date.now.formatted(.iso8601.year().month().day())
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Wello-sauvegarde-\(jour).json")
-        try contenu(de: ctx, coefficients: coefficients).encoder()
+        try contenu(de: ctx, coefficients: coefficients, transpiration: transpiration).encoder()
             .write(to: url, options: [.atomic, .completeFileProtection])
         return url
     }
 
-    static func contenu(de ctx: ModelContext, coefficients: [String: Double]) throws -> Sauvegarde {
+    static func contenu(de ctx: ModelContext, coefficients: [String: Double],
+                        transpiration: [MesureTranspiration] = []) throws -> Sauvegarde {
         let prises = try ctx.fetch(FetchDescriptor<HydrationLog>(sortBy: [SortDescriptor(\.loggedAt)]))
         let jours = try ctx.fetch(FetchDescriptor<DailyGoal>(sortBy: [SortDescriptor(\.date)]))
         let profil = try ctx.fetch(FetchDescriptor<UserProfile>()).first
         return Sauvegarde(crééeLe: .now, profil: profil.map(Sauvegarde.Profil.init),
                           prises: prises.map(Sauvegarde.Prise.init), jours: jours.map(Sauvegarde.Jour.init),
-                          coefficients: coefficients)
+                          coefficients: coefficients, transpiration: transpiration)
     }
 
     /// Fusionne une sauvegarde dans la base : n'ajoute que ce qui manque, ne supprime rien. Les

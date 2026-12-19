@@ -518,6 +518,74 @@ struct HydrationStoreTests {
         #expect(logs(cible).count == 3)
     }
 
+    // MARK: Transpiration
+
+    private func mesure(_ date: Date = .now) -> MesureTranspiration {
+        MesureTranspiration(date: date, minutes: 60, avantKg: 70, aprèsKg: 69.2, buML: 0, urineML: 0, ressentiC: 20)
+    }
+
+    @Test func testDeTranspirationSurvitAuRedémarrage() {
+        let d = UserDefaults(suiteName: "tests.\(UUID().uuidString)")!
+        let t = TranspirationStore(défauts: d)
+        t.commencer(poidsKg: 70.4)
+        #expect(TranspirationStore(défauts: d).enCours?.poidsKg == 70.4)
+        t.terminer(mesure())
+        let relu = TranspirationStore(défauts: d)
+        #expect(relu.enCours == nil)
+        #expect(relu.mesures == t.mesures && relu.mesures.count == 1)
+    }
+
+    @Test func peséesIllisiblesMisesDeCôté() {
+        let d = UserDefaults(suiteName: "tests.\(UUID().uuidString)")!
+        let abîmées = Data("[{]".utf8)
+        d.set(abîmées, forKey: "wello.transpiration.mesures")
+        let t = TranspirationStore(défauts: d)
+        t.terminer(mesure())
+        #expect(d.data(forKey: "wello.transpiration.illisibles") == abîmées)
+        #expect(TranspirationStore(défauts: d).mesures.count == 1)
+    }
+
+    @Test func effacementEtRestaurationDesTests() async throws {
+        let ctx = contexteVierge()
+        let s = storeBaseSeule(ctx, sexe: .homme)
+        s.transpiration.terminer(mesure())
+        #expect(s.poidsConnu == 69.2)
+        let fichier = try SauvegardeService.contenu(de: ctx, coefficients: [:],
+                                                    transpiration: s.transpiration.mesures).encoder()
+        await s.effacerHistorique(dansSantéAussi: false)
+        #expect(s.transpiration.mesures.isEmpty)
+        let sauvegarde = try Sauvegarde.décoder(fichier)
+        _ = try await s.restaurer(sauvegarde)
+        _ = try await s.restaurer(sauvegarde)
+        #expect(s.transpiration.mesures.count == 1)
+    }
+
+    /// Même séance chaque jour depuis 4 semaines : la prochaine est trouvée, avec sa durée.
+    @Test func prochaineSéanceDepuisLesHabitudes() async throws {
+        var hk = MockHealthKitService()
+        hk.énergieKcal = 300                                   // sport déjà fait aujourd'hui → demain
+        let cal = Calendar.current
+        let midi = cal.startOfDay(for: .now).addingTimeInterval(43_200)
+        hk.séances = (1...28).map {
+            SéancePassée(début: cal.date(byAdding: .day, value: -$0, to: midi)!, kcal: 400, minutes: 50)
+        }
+        let s = store(contexteVierge(), healthKit: hk)
+        s.profilCourant().sexe = .homme
+        await s.refreshToday(force: true)
+        let séance = try #require(s.prochaineSéance)
+        #expect(cal.isDateInTomorrow(séance.date))
+        #expect(séance.minutes == 45)
+        #expect(séance.ressentiC == 34)                         // prévision de demain
+    }
+
+    @Test func buDepuisLaPesée() async {
+        let s = storeBaseSeule(contexteVierge(), sexe: .homme)
+        let pesée = Date.now
+        await s.log(ml: 500, date: pesée.addingTimeInterval(-600))
+        await s.log(ml: 200, drink: .coffee, coefficient: 0.8)
+        #expect(s.buDepuis(pesée) == 200)                       // volume réel, sans coefficient
+    }
+
     // MARK: Droit Wello+
 
     private func entitlements(_ transactions: [ValiditéDroit.Transaction]) async -> EntitlementStatus {

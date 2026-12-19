@@ -15,6 +15,7 @@ struct ProfileView: View {
     @State private var effacementDemandé: PortéeEffacement?
     @State private var effacementEnCours = false
     @State private var signalement = false
+    @State private var transpiration = false
 
     private var profil: UserProfile? { profils.first }
 
@@ -269,6 +270,26 @@ struct ProfileView: View {
 
                     réglageAvancéSection(profil)
 
+                    Section {
+                        Button { transpiration = true } label: {
+                            HStack {
+                                label("Test de transpiration", nil, icon: "figure.run", teinte: .orange)
+                                    .foregroundStyle(WelloTheme.ink)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(WelloTheme.inkSoft.opacity(0.6))
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    } header: {
+                        enTête("Sport")
+                    } footer: {
+                        Text("Pèse-toi avant et après une séance pour savoir combien d'eau tu perds, et quoi boire la prochaine fois.")
+                            .font(.welloLégendeMini)
+                    }
+                    .listRowBackground(WelloTheme.card)
+
                     // MARK: — Rappels —
                     Section {
                         Toggle(isOn: Binding(
@@ -384,6 +405,7 @@ struct ProfileView: View {
             .navigationTitle("Profil")
             .task { _ = store.profilCourant() }   // garantit l'existence d'un profil
             .sheet(isPresented: $paywall) { PaywallView() }
+            .sheet(isPresented: $transpiration) { TranspirationView() }
             .sheet(isPresented: $signalement) { SignalementView() }
             // Titre volontairement distinct du libellé de la ligne (« Tout effacer et repartir de
             // zéro ») : deux clés qui ne diffèrent que par la ponctuation finale génèrent le même

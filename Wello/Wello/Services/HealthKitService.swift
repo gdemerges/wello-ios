@@ -52,7 +52,8 @@ final class HealthKitService: HealthKitServicing, @unchecked Sendable {
         // estimation depuis la durée à intensité modérée (~7 kcal/min).
         return workouts.map { w in
             let mesurée = w.statistics(for: energyType)?.sumQuantity()?.doubleValue(for: .kilocalorie())
-            return SéancePassée(début: w.startDate, kcal: mesurée ?? (w.duration / 60.0) * 7.0)
+            return SéancePassée(début: w.startDate, kcal: mesurée ?? (w.duration / 60.0) * 7.0,
+                                minutes: Int((w.duration / 60).rounded()))
         }
     }
 

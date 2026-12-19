@@ -9,6 +9,7 @@ struct MainView: View {
     /// Vrai quand l'onglet « Aujourd'hui » est au premier plan → anime la jauge (sinon en pause).
     var estActif: Bool = true
     @Environment(HydrationStore.self) private var store
+    @Environment(EntitlementStore.self) private var entitlements
     @Environment(ReviewPrompter.self) private var avis
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -20,6 +21,7 @@ struct MainView: View {
     @Query private var logsRécents: [HydrationLog]
     @Query private var profils: [UserProfile]
     @State private var afficheSaisie = false
+    @State private var afficheTranspiration = false
     @State private var àCorriger: PriseÀCorriger?
     @State private var fête = false
     @State private var messageFête: LocalizedStringKey = "Objectif atteint ! 🎉"
@@ -62,8 +64,15 @@ struct MainView: View {
                     }
                     .padding(.top, 8)
 
-                    if let briefing = store.briefing {
-                        BriefingCard(briefing: briefing).padding(.horizontal)
+                    // Pas de conteneur vide : il laisserait un blanc sous la barre de rythme.
+                    let séanceVisible = SéanceCard.contenu(store, entitlements, .now) != nil
+                    if store.briefing != nil || séanceVisible {
+                        VStack(spacing: 12) {
+                            if let briefing = store.briefing {
+                                BriefingCard(briefing: briefing).padding(.horizontal)
+                            }
+                            if séanceVisible { SéanceCard { afficheTranspiration = true } }
+                        }
                     }
 
                     // Aux tailles d'accessibilité, quatre boutons sur une ligne tronquaient leur texte.
@@ -156,6 +165,7 @@ struct MainView: View {
             .sheet(isPresented: $afficheSaisie) {
                 SaisiePriseView(.ajout(jour: .now))
             }
+            .sheet(isPresented: $afficheTranspiration) { TranspirationView() }
             .sheet(item: $àCorriger) { SaisiePriseView(.correction($0.prise)) }
             // Retour haptique : vibration légère à chaque ajout, succès à l'atteinte de l'objectif.
             .sensoryFeedback(trigger: consommé) { ancien, nouveau in

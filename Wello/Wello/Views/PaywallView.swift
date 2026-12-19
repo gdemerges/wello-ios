@@ -75,6 +75,7 @@ struct PaywallView: View {
         ("clock.arrow.circlepath", "Historique illimité"),
         ("chart.line.uptrend.xyaxis", "Analyses et tendances"),
         ("bell.badge.fill", "Rappels adaptatifs"),
+        ("figure.run", "Plan de boisson pour tes séances"),
         ("cup.and.saucer.fill", "Boissons personnalisées"),
         ("square.and.arrow.up", "Export CSV de l'historique"),
         ("paintbrush.fill", "Thèmes de couleur"),

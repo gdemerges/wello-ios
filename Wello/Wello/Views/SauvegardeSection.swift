@@ -70,7 +70,8 @@ struct SauvegardeSection: View {
     private func créer() {
         do {
             partage = SharePayload(urls: [try SauvegardeService.créer(dans: modelContext,
-                                                                      coefficients: drinks.personnalisés)])
+                                                                      coefficients: drinks.personnalisés,
+                                                                      transpiration: store.transpiration.mesures)])
         } catch {
             WelloLog.données.error("sauvegarde échouée : \(error.localizedDescription, privacy: .public)")
             message = Message(titre: "Sauvegarde impossible", détail: "La création du fichier a échoué. Réessaie.")
