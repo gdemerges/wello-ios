@@ -20,6 +20,7 @@ struct MainView: View {
     @Query private var logsRécents: [HydrationLog]
     @Query private var profils: [UserProfile]
     @State private var afficheSaisie = false
+    @State private var àCorriger: PriseÀCorriger?
     @State private var fête = false
     @State private var messageFête: LocalizedStringKey = "Objectif atteint ! 🎉"
     @State private var fêteEstPalier = false
@@ -76,9 +77,9 @@ struct MainView: View {
                         StreakChip(jours: sérieCourante)
                     }
 
-                    if let dernière = logsDuJour.first {
+                    if let dernière = store.priseAnnulable(parmi: logsDuJour) {
                         Button {
-                            Task { await store.annulerDernièrePrise() }
+                            Task { await store.supprimer(dernière) }
                         } label: {
                             Label("Annuler la dernière prise (+\(dernière.amountML) ml)",
                                   systemImage: "arrow.uturn.backward")
@@ -93,6 +94,11 @@ struct MainView: View {
                         Label("Rappels coupés pour aujourd'hui", systemImage: "bell.slash.fill")
                             .font(.system(.caption, design: .rounded))
                             .foregroundStyle(WelloTheme.inkSoft)
+                    }
+
+                    if !logsDuJour.isEmpty {
+                        JournalDuJourCard(prises: logsDuJour) { àCorriger = PriseÀCorriger(prise: $0) }
+                            .padding(.horizontal)
                     }
 
                     if let breakdown = store.breakdown {
@@ -144,10 +150,9 @@ struct MainView: View {
                 if atteint { déclencherFête() }
             }
             .sheet(isPresented: $afficheSaisie) {
-                SaisieEauSheet { ml, drink, coeff in
-                    Task { await store.log(ml: ml, drink: drink, coefficient: coeff) }
-                }
+                SaisiePriseView(.ajout(jour: .now))
             }
+            .sheet(item: $àCorriger) { SaisiePriseView(.correction($0.prise)) }
             // Retour haptique : vibration légère à chaque ajout, succès à l'atteinte de l'objectif.
             .sensoryFeedback(trigger: consommé) { ancien, nouveau in
                 nouveau > ancien ? .impact(weight: .light) : nil
@@ -455,136 +460,6 @@ private struct StreakChip: View {
             .background(WelloTheme.accent.opacity(0.12), in: Capsule())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Série en cours : \(jours) jours d'affilée")
-    }
-}
-
-/// Feuille de saisie d'une prise : eau seule en gratuit (+ teasing), choix de la boisson en Wello+.
-private struct SaisieEauSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(EntitlementStore.self) private var entitlements
-    @Environment(DrinkCatalog.self) private var drinks
-    @State private var ml = 300
-    @State private var drink: DrinkType = .water
-    @State private var paywall = false
-    /// (volume, boisson, coefficient snapshoté).
-    let onConfirm: (Int, DrinkType, Double) -> Void
-
-    private var premium: Bool { entitlements.isUnlocked(.customDrinks) }
-    private var coefficient: Double { drinks.coefficient(for: drink) }
-    private var effectif: Int { effectiveHydrationML(volumeML: ml, coefficient: coefficient) }
-
-    /// Micro-pédagogie sur l'effet réel de la boisson choisie : une boisson n'hydrate pas toujours
-    /// à 100 %, certaines ne comptent pas, d'autres retirent de l'eau (spiritueux). Rendu coloré
-    /// pour que la nuance saute aux yeux au moment de valider la prise.
-    @ViewBuilder private var effetHydratation: some View {
-        let pourcent = Int((coefficient * 100).rounded())
-        if coefficient < 0 {
-            effetLigne("exclamationmark.triangle.fill", .orange,
-                       "Boisson déshydratante — retranche ≈ \(-effectif) ml de ton total.")
-        } else if coefficient == 0 {
-            effetLigne("minus.circle.fill", WelloTheme.inkSoft,
-                       "N'hydrate pas — comptée pour 0 ml.")
-        } else if coefficient < 1 {
-            effetLigne("drop.fill", WelloTheme.inkSoft,
-                       "Hydrate à \(pourcent) % — ≈ \(effectif) ml comptés sur \(ml).")
-        } else {
-            effetLigne("drop.fill", WelloTheme.accentDeep,
-                       "≈ \(effectif) ml comptés.")
-        }
-    }
-
-    private func effetLigne(_ icon: String, _ teinte: Color, _ texte: LocalizedStringKey) -> some View {
-        Label { Text(texte) } icon: { Image(systemName: icon).foregroundStyle(teinte) }
-            .font(.system(.caption, design: .rounded))
-            .foregroundStyle(teinte)
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                if premium {
-                    Section {
-                        Picker(selection: $drink) {
-                            ForEach(DrinkType.allCases, id: \.self) { d in
-                                Label(d.libellé, systemImage: d.icon).tag(d)
-                            }
-                        } label: {
-                            Text("Boisson").font(.system(.body, design: .rounded))
-                        }
-                    }
-                }
-                Section {
-                    // Presets des contenants courants : un tap au lieu de dizaines de crans de
-                    // stepper (verre, canette, bouteille…). Le stepper reste pour l'ajustement fin.
-                    FlowLayout(spacing: 8) {
-                        ForEach([100, 150, 250, 330, 500, 750, 1000], id: \.self) { préréglé in
-                            Button {
-                                ml = préréglé
-                            } label: {
-                                Text("\(préréglé)")
-                                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                                    .foregroundStyle(ml == préréglé ? .white : WelloTheme.accentTexte)
-                                    .padding(.horizontal, 13)
-                                    .padding(.vertical, 8)
-                                    .background(ml == préréglé ? AnyShapeStyle(WelloTheme.boutonGradient)
-                                                               : AnyShapeStyle(WelloTheme.accent.opacity(0.12)),
-                                                in: Capsule())
-                                    .contentShape(Rectangle().inset(by: -5))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("\(préréglé) millilitres")
-                            .accessibilityAddTraits(ml == préréglé ? .isSelected : [])
-                        }
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
-
-                    Stepper(value: $ml, in: 10...3000, step: 10) {
-                        HStack {
-                            Text("Quantité").font(.system(.body, design: .rounded))
-                            Spacer()
-                            Text("\(ml) ml")
-                                .font(.system(.body, design: .rounded).weight(.medium))
-                                .foregroundStyle(WelloTheme.inkSoft)
-                                .contentTransition(.numericText())
-                        }
-                    }
-                } footer: {
-                    if premium && coefficient != 1.0 {
-                        effetHydratation
-                    }
-                }
-                if !premium {
-                    Section {
-                        PremiumGateCard(bénéfice: "Café, thé, alcool… au-delà de l'eau") {
-                            paywall = true
-                        }
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                    }
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .welloBackground()
-            .navigationTitle(premium ? "Ajouter une boisson" : "Ajouter de l'eau")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Annuler") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Ajouter") {
-                        onConfirm(ml, premium ? drink : .water, premium ? coefficient : 1.0)
-                        dismiss()
-                    }
-                }
-            }
-            .sheet(isPresented: $paywall) {
-                PaywallView(bénéfice: "Bois ce que tu veux, compté juste")
-            }
-        }
-        // Hauteur : +~110 pt pour la rangée de presets (2 lignes de chips au max).
-        .presentationDetents([.height(premium ? 430 : 350)])
     }
 }
 

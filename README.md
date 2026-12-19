@@ -157,6 +157,12 @@ redo this on every timeline. If the store can't be opened (device still locked, 
 process falls back to memory without touching the file; it is set aside only when SQLite itself
 reports corruption, and never from an extension.
 
+**Editing the log.** An entry can be added after the fact (earlier today, or on a past day from its
+detail screen) and corrected later (amount, drink, time — never its day). HealthKit samples are
+immutable, so a correction deletes Wello's sample and writes a new one; entries imported from Health
+belong to another app and can only be removed from Wello. "Undo" targets the last entry *made*, not
+the one with the latest time. Allowed times are pure logic, tested in WelloKit (`HeurePrise`).
+
 ## Reminders
 
 Fixed (2 pm / 5 pm) or adaptive (Wello+, learned from sleep and intake habits; sleep stages are

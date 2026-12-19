@@ -2,13 +2,17 @@ import SwiftUI
 import SwiftData
 import WelloKit
 
-/// Détail d'un jour : liste des prises d'eau, suppression par balayage.
+/// Détail d'un jour : total face à l'objectif et liste des prises, à corriger d'un tap, supprimer par
+/// balayage ou compléter d'un verre oublié.
 struct DayDetailView: View {
     let date: Date
     @Environment(HydrationStore.self) private var store
     /// Prises du seul jour affiché : le prédicat borne le fetch à ces 24 h (l'écran chargeait
     /// jusqu'ici tout l'historique pour n'en garder qu'une journée).
     @Query private var prises: [HydrationLog]
+    @Query private var objectifs: [DailyGoal]
+    @State private var afficheAjout = false
+    @State private var àCorriger: PriseÀCorriger?
 
     init(date: Date) {
         self.date = date
@@ -17,12 +21,16 @@ struct DayDetailView: View {
         let fin = cal.date(byAdding: .day, value: 1, to: début) ?? début
         _prises = Query(filter: #Predicate<HydrationLog> { $0.loggedAt >= début && $0.loggedAt < fin },
                         sort: \.loggedAt, order: .reverse)
+        _objectifs = Query(filter: #Predicate<DailyGoal> { $0.date == début })
     }
 
     private var total: Int { clampedDayTotal(prises.reduce(0) { $0 + $1.effectiveML }) }
 
     var body: some View {
         List {
+            if let objectif = objectifs.first?.totalML, objectif > 0 {
+                Section { résumé(objectif: objectif) }
+            }
             Section {
                 if prises.isEmpty {
                     Text("Aucune prise ce jour-là.")
@@ -30,7 +38,7 @@ struct DayDetailView: View {
                         .foregroundStyle(WelloTheme.inkSoft)
                 } else {
                     ForEach(prises) { prise in
-                        ligne(prise)
+                        LignePrise(prise: prise) { àCorriger = PriseÀCorriger(prise: $0) }
                     }
                     .onDelete { indices in
                         let cibles = indices.map { prises[$0] }
@@ -39,7 +47,7 @@ struct DayDetailView: View {
                 }
             } footer: {
                 if !prises.isEmpty {
-                    Text("Total du jour : \(total) ml — balaie une prise pour la supprimer.")
+                    Text("Touche une prise pour la corriger, balaie-la pour la supprimer.")
                         .font(.welloLégendeMini)
                 }
             }
@@ -48,37 +56,39 @@ struct DayDetailView: View {
         .welloBackground()
         .navigationTitle(date.formatted(.dateTime.weekday(.wide).day().month()))
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func ligne(_ prise: HydrationLog) -> some View {
-        // Nom de la boisson dès qu'elle n'est pas de l'eau (même à coefficient 1.0, ex. lait) ;
-        // l'effectif n'est montré que quand le coefficient change le compte (≠ 1.0).
-        let nommée = prise.drink != .water
-        let effectifAffiché = prise.coefficient != 1.0
-        return HStack(spacing: 12) {
-            Image(systemName: prise.source == "healthkit" && prise.drink == .water ? "heart.fill" : prise.drink.icon)
-                .foregroundStyle(prise.source == "healthkit" && prise.drink == .water ? .pink : WelloTheme.accent)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(nommée ? "\(prise.amountML) ml de \(prise.drink.libellé.lowercased())"
-                            : "\(prise.amountML) ml")
-                    .font(.system(.body, design: .rounded).weight(.medium))
-                    .foregroundStyle(WelloTheme.ink)
-                Text(sousTitre(prise, effectifAffiché: effectifAffiché))
-                    .font(.system(.caption2, design: .rounded))
-                    .foregroundStyle(WelloTheme.inkSoft)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Ajouter une prise oubliée", systemImage: "plus") { afficheAjout = true }
             }
-            Spacer()
-            Text(prise.loggedAt, format: .dateTime.hour().minute())
-                .font(.system(.subheadline, design: .rounded))
-                .foregroundStyle(WelloTheme.inkSoft)
         }
+        .sheet(isPresented: $afficheAjout) { SaisiePriseView(.ajout(jour: date)) }
+        .sheet(item: $àCorriger) { SaisiePriseView(.correction($0.prise)) }
     }
 
-    /// Sous-titre : provenance pour l'eau/HealthKit, hydratation effective si le coefficient ≠ 1.0.
-    private func sousTitre(_ prise: HydrationLog, effectifAffiché: Bool) -> LocalizedStringKey {
-        if prise.source == "healthkit" { return "depuis Santé" }
-        if effectifAffiché { return "≈ \(prise.effectiveML) ml hydratants" }
-        return "saisie dans Wello"
+    private func résumé(objectif: Int) -> some View {
+        let atteint = total >= objectif
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(total)")
+                    .font(.system(.title, design: .rounded).weight(.bold))
+                    .foregroundStyle(WelloTheme.ink)
+                    .contentTransition(.numericText())
+                Text("/ \(objectif) ml")
+                    .font(.system(.callout, design: .rounded).weight(.medium))
+                    .foregroundStyle(WelloTheme.inkSoft)
+                Spacer()
+                if atteint {
+                    Image(systemName: "checkmark.seal.fill")
+                        .foregroundStyle(WelloTheme.success)
+                        .accessibilityLabel("Objectif atteint")
+                }
+            }
+            ProgressView(value: min(Double(total) / Double(objectif), 1))
+                .tint(atteint ? WelloTheme.success : WelloTheme.accent)
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -88,6 +98,8 @@ struct DayDetailView: View {
         DayDetailView(date: .now)
             .modelContainer(PreviewSupport.container())
             .environment(PreviewSupport.store(PreviewSupport.container()))
+            .environment(PreviewSupport.entitlements(.plus))
+            .environment(PreviewSupport.drinkCatalog())
     }
 }
 #endif

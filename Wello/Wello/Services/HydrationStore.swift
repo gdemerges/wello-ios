@@ -99,6 +99,9 @@ final class HydrationStore {
     private var refreshEnCours = 0
     private var observationDémarrée = false
     private var synchroSantéEnCours = false
+    /// Dernière prise saisie avec une heure passée, et l'instant réel de sa saisie : « Annuler »
+    /// doit viser ce qu'on vient d'ajouter, pas la prise à l'heure la plus tardive.
+    private var rattrapage: (prise: HydrationLog, saisieÀ: Date)?
     /// L'autorisation HealthKit n'est demandée qu'une fois par session.
     private var autorisationDemandée = false
 
@@ -529,14 +532,18 @@ final class HydrationStore {
 
     /// Enregistre une prise (eau ou autre boisson) : SwiftData (source de vérité) + écriture
     /// HealthKit de l'hydratation effective positive (une boisson à effectif ≤ 0 n'écrit rien).
-    func log(ml: Int, drink: DrinkType = .water, coefficient: Double = 1.0) async {
-        let entrée = HydrationLog(amountML: ml, loggedAt: .now, source: "app",
+    /// `date` rattrape une prise oubliée, aujourd'hui ou un jour passé ; `nil` = maintenant.
+    func log(ml: Int, drink: DrinkType = .water, coefficient: Double = 1.0, date: Date? = nil) async {
+        let maintenant = Date.now
+        let heure = min(date ?? maintenant, maintenant)
+        let entrée = HydrationLog(amountML: ml, loggedAt: heure, source: "app",
                                   drinkType: drink.rawValue, coefficient: coefficient)
         modelContext.insert(entrée)
+        if heure < maintenant { rattrapage = (entrée, maintenant) }
         amorcerJour()   // action de notification le lendemain, app jamais rouverte
         // Avant l'écriture Santé : l'accueil réagit à l'insertion (jauge, fête d'objectif) et doit
         // lire une série déjà à jour — l'UUID d'échantillon posé plus bas n'affecte rien de tout ça.
-        propagerChangement()
+        propagerChangement(jourTouché: heure)
 
         await écrireDansSanté(entrée)
 
@@ -545,13 +552,40 @@ final class HydrationStore {
         }
     }
 
-    /// Écrit une prise dans Santé et retient l'échantillon créé. Si la prise est supprimée pendant
-    /// l'écriture (« Annuler » juste après un ajout), l'échantillon l'est aussi.
+    /// Corrige une prise (volume, boisson, heure) sans la changer de jour. Santé ne sait pas modifier
+    /// un échantillon : l'ancien est supprimé, un nouveau est écrit. Sans effet sur une prise importée
+    /// de Santé, qui appartient à une autre app.
+    func modifier(_ prise: HydrationLog, ml: Int, drink: DrinkType, coefficient: Double, date: Date) async {
+        guard !prise.isDeleted, prise.modelContext != nil, prise.source != "healthkit" else { return }
+        let ancienML = max(0, prise.effectiveML)
+        let ancienneDate = prise.loggedAt
+        prise.amountML = ml
+        prise.drinkType = drink.rawValue
+        prise.coefficient = coefficient
+        prise.loggedAt = min(date, .now)
+        propagerChangement(jourTouché: ancienneDate)
+
+        if max(0, prise.effectiveML) != ancienML || prise.loggedAt != ancienneDate {
+            let ancienUUID = prise.healthSampleUUID
+            prise.healthSampleUUID = nil
+            if ancienUUID != nil || ancienML > 0 {
+                await healthKit.supprimerEau(uuid: ancienUUID, ml: ancienML, date: ancienneDate)
+            }
+            if !prise.isDeleted, prise.modelContext != nil { await écrireDansSanté(prise) }
+        }
+        if let objectif = breakdown?.totalML {
+            await planifierSelonPalier(objectifML: objectif)
+        }
+    }
+
+    /// Écrit une prise dans Santé et retient l'échantillon créé. Si la prise est supprimée ou
+    /// corrigée pendant l'écriture (« Annuler » juste après un ajout), l'échantillon est retiré.
     private func écrireDansSanté(_ prise: HydrationLog) async {
         let ml = prise.effectiveML
         let date = prise.loggedAt
         guard ml > 0, let uuid = await healthKit.écrireEau(ml: ml, date: date) else { return }
-        if prise.isDeleted || prise.modelContext == nil {
+        if prise.isDeleted || prise.modelContext == nil || prise.healthSampleUUID != nil
+            || prise.effectiveML != ml || prise.loggedAt != date {
             await healthKit.supprimerEau(uuid: uuid, ml: ml, date: date)
         } else {
             prise.healthSampleUUID = uuid
@@ -573,32 +607,23 @@ final class HydrationStore {
         }
     }
 
-    /// Annule la prise d'eau la plus récente du jour : retire le HydrationLog (la jauge baisse)
+    /// Prise visée par « Annuler » : la dernière **saisie**. Une prise rattrapée à 9 h et ajoutée à
+    /// l'instant passe donc avant celle de 14 h.
+    func priseAnnulable(parmi prises: [HydrationLog]) -> HydrationLog? {
+        func instant(_ p: HydrationLog) -> Date {
+            if let rattrapage, rattrapage.prise === p { return rattrapage.saisieÀ }
+            return p.loggedAt
+        }
+        return prises.max { instant($0) < instant($1) }
+    }
+
+    /// Annule la dernière prise saisie pour aujourd'hui : retire le HydrationLog (la jauge baisse)
     /// et supprime l'échantillon correspondant dans Santé.app. No-op s'il n'y a aucune prise.
     func annulerDernièrePrise() async {
         let début = Calendar.current.startOfDay(for: .now)
-        var descripteur = FetchDescriptor<HydrationLog>(
-            predicate: #Predicate { $0.loggedAt >= début },
-            sortBy: [SortDescriptor(\.loggedAt, order: .reverse)]
-        )
-        descripteur.fetchLimit = 1
-        guard let dernière = try? modelContext.fetch(descripteur).first else { return }
-
-        // Capture avant delete (l'objet ne doit plus être lu après `modelContext.delete`).
-        let effectif = max(0, dernière.effectiveML)
-        let date = dernière.loggedAt
-        let source = dernière.source
-        let sampleUUID = dernière.healthSampleUUID
-        let importUUID = dernière.healthKitUUID
-        if let id = dernière.watchUUID { marquerSupprimée(id) }
-        modelContext.delete(dernière)
-        propagerChangement()
-        await nettoyerSantéAprèsSuppression(source: source, healthSampleUUID: sampleUUID,
-                                            healthKitUUID: importUUID, effectif: effectif, date: date)
-
-        if let objectif = breakdown?.totalML {
-            await planifierSelonPalier(objectifML: objectif)
-        }
+        let descripteur = FetchDescriptor<HydrationLog>(predicate: #Predicate { $0.loggedAt >= début })
+        guard let dernière = priseAnnulable(parmi: (try? modelContext.fetch(descripteur)) ?? []) else { return }
+        await supprimer(dernière)
     }
 
     /// Supprime une prise précise (depuis le détail d'un jour) : SwiftData + Santé (si saisie
@@ -610,6 +635,7 @@ final class HydrationStore {
         let sampleUUID = log.healthSampleUUID
         let importUUID = log.healthKitUUID
         if let id = log.watchUUID { marquerSupprimée(id) }
+        if rattrapage?.prise === log { rattrapage = nil }
         modelContext.delete(log)
         propagerChangement(jourTouché: date)
         await nettoyerSantéAprèsSuppression(source: source, healthSampleUUID: sampleUUID,
@@ -750,6 +776,7 @@ final class HydrationStore {
         météoCache = nil
         prévisionCache = nil
         prévisionMétéo = nil
+        rattrapage = nil
         dernierRefresh = nil
         jourObjectif = nil
         météoIndisponible = false

@@ -135,6 +135,89 @@ struct HydrationStoreTests {
         #expect(logs(ctx).count == 1)
     }
 
+    // MARK: Rattrapage et correction
+
+    private func jourPassé(_ ctx: ModelContext) -> Date {
+        let cal = Calendar.current
+        let hier = cal.startOfDay(for: cal.date(byAdding: .day, value: -1, to: .now)!)
+        ctx.insert(DailyGoal(date: hier, baseML: 2000, activityBonusML: 0, weatherBonusML: 0, totalML: 2000))
+        return hier
+    }
+
+    /// Un verre oublié hier compte pour hier, relève la série, et ne touche pas à aujourd'hui.
+    @Test func rattraperUnePriseDHier() async {
+        let ctx = contexteVierge()
+        let s = storeBaseSeule(ctx, sexe: .homme)
+        let hier = jourPassé(ctx)
+        await s.log(ml: 2000, date: hier.addingTimeInterval(43_200))
+        #expect(goal(ctx, hier)?.consumedML == 2000)
+        #expect(s.consomméAujourdhui == 0)
+        #expect(s.sérieCourante == 1)
+    }
+
+    @Test func unePriseNEstJamaisDansLeFutur() async {
+        let ctx = contexteVierge()
+        let s = storeBaseSeule(ctx, sexe: .homme)
+        await s.log(ml: 250, date: .now.addingTimeInterval(7200))
+        #expect((logs(ctx).first?.loggedAt ?? .distantFuture) <= .now)
+    }
+
+    /// « Annuler » vise la dernière saisie, même si son heure précède celle d'une autre prise.
+    @Test func annulerViseLeRattrapageQuiVientDÊtreSaisi() async {
+        let ctx = contexteVierge()
+        let s = storeBaseSeule(ctx, sexe: .homme)
+        await s.log(ml: 500)
+        await s.log(ml: 250, date: Calendar.current.startOfDay(for: .now))
+        await s.annulerDernièrePrise()
+        #expect(logs(ctx).map(\.amountML) == [500])
+    }
+
+    @Test func corrigerRemplaceLÉchantillonSanté() async {
+        let ctx = contexteVierge()
+        let hk = HKEspion()
+        let s = store(ctx, healthKit: hk)
+        s.profilCourant().sexe = .homme
+        await s.log(ml: 250)
+        let prise = logs(ctx)[0]
+        let ancien = prise.healthSampleUUID
+        await s.modifier(prise, ml: 400, drink: .water, coefficient: 1, date: prise.loggedAt)
+        #expect(s.consomméAujourdhui == 400)
+        #expect(goal(ctx)?.consumedML == 400)
+        #expect(hk.écrits == [250, 400])
+        #expect(hk.supprimés == [ancien].compactMap { $0 })
+        #expect(prise.healthSampleUUID != nil && prise.healthSampleUUID != ancien)
+        // Rien de changé : Santé n'est pas sollicitée.
+        await s.modifier(prise, ml: 400, drink: .water, coefficient: 1, date: prise.loggedAt)
+        #expect(hk.écrits.count == 2)
+    }
+
+    /// Correction pendant que l'écriture d'origine est en cours : un seul échantillon doit survivre.
+    @Test func corrigerPendantLÉcritureNeLaissePasDeDoublon() async {
+        let ctx = contexteVierge()
+        let hk = HKEspion()
+        let s = store(ctx, healthKit: hk)
+        s.profilCourant().sexe = .homme
+        hk.pendantÉcriture = {
+            hk.pendantÉcriture = nil
+            let prise = self.logs(ctx)[0]
+            await s.modifier(prise, ml: 400, drink: .water, coefficient: 1, date: prise.loggedAt)
+        }
+        await s.log(ml: 250)
+        #expect(hk.écrits == [250, 400])
+        #expect(hk.supprimés.count == 1)
+        #expect(logs(ctx).first?.healthSampleUUID != nil)
+        #expect(hk.supprimés.first != logs(ctx).first?.healthSampleUUID)
+    }
+
+    @Test func unImportDeSantéNeSeCorrigePas() async {
+        let ctx = contexteVierge()
+        let s = storeBaseSeule(ctx, sexe: .homme)
+        let importée = HydrationLog(amountML: 200, source: "healthkit", healthKitUUID: UUID())
+        ctx.insert(importée)
+        await s.modifier(importée, ml: 900, drink: .water, coefficient: 1, date: .now)
+        #expect(importée.amountML == 200)
+    }
+
     // MARK: Déduplication
 
     /// Mock HealthKit qui expose des prises « externes » configurables (imports d'autres apps/Watch).
