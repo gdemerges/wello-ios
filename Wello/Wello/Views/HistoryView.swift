@@ -164,9 +164,10 @@ struct HistoryView: View {
 
     /// Carte de synthèse hebdomadaire (gratuite) : jours atteints + tendance + action concrète.
     /// La comparaison n'apparaît qu'avec assez d'historique (gratuit borné à 7 j → pas de delta).
+    /// Masquée tant que la seule journée connue est encore en cours : « 0/1 » jugerait un jour inachevé.
     @ViewBuilder
     private var bilanHebdoCard: some View {
-        if let bilan = BilanHebdomadaire.calculer(joursRécents: Array(totals.prefix(14))) {
+        if aUnJourRévolu, let bilan = BilanHebdomadaire.calculer(joursRécents: Array(totals.prefix(14))) {
             CardContainer {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
@@ -261,8 +262,18 @@ struct HistoryView: View {
         var ratio: Double { objectif > 0 ? Double(consommé) / Double(objectif) : 0 }
     }
 
+    /// Jours calendaires couverts par le graphe, aujourd'hui compris : l'échelle est fixe, un jour
+    /// sans donnée laisse un vide et la première barre n'occupe plus toute la largeur.
+    private var domaine: ClosedRange<Date> {
+        let cal = Calendar.current
+        let aujourdhui = cal.startOfDay(for: .now)
+        let début = cal.date(byAdding: .day, value: 1 - plage, to: aujourdhui) ?? aujourdhui
+        return début...(cal.date(byAdding: .day, value: 1, to: aujourdhui) ?? .now)
+    }
+
     private var barres: [JourBarre] {
-        objectifsVisibles.prefix(plage).map {
+        let début = domaine.lowerBound
+        return objectifsVisibles.filter { $0.date >= début }.map {
             JourBarre(id: $0.date, date: $0.date, consommé: $0.consumedML, objectif: $0.totalML)
         }
         .reversed()   // chronologique pour l'axe X
@@ -310,18 +321,27 @@ struct HistoryView: View {
                         }
                 }
                 .chartYScale(domain: 0...1.25)
+                .chartXScale(domain: domaine)
                 .chartYAxis(.hidden)
                 .chartXAxis {
-                    // Peu d'étiquettes réparties par Charts + mois abrégé (« 15 juil. » plutôt
-                    // que « 15 J » ambigu) → lisible même quand les jours de données sont espacés.
-                    AxisMarks(values: .automatic(desiredCount: 4)) {
-                        AxisValueLabel(format: .dateTime.day().month(.abbreviated))
-                            .font(.caption2)
+                    // Semaine : chaque jour nommé sous sa barre. Mois : une date par semaine.
+                    if plage == 7 {
+                        AxisMarks(values: .stride(by: .day)) {
+                            AxisValueLabel(format: .dateTime.weekday(.abbreviated), centered: true)
+                                .font(.caption2)
+                        }
+                    } else {
+                        AxisMarks(values: .stride(by: .day, count: 7)) {
+                            AxisValueLabel(format: .dateTime.day().month(.abbreviated))
+                                .font(.caption2)
+                        }
                     }
                 }
                 // Marge de tracé : les étiquettes d'extrémité ne sont plus rognées.
                 .chartPlotStyle { $0.padding(.horizontal, 8) }
                 .frame(height: 170)
+                // Les étiquettes d'axe ne peuvent pas passer à la ligne : au-delà, elles se chevauchent.
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
         }
     }
@@ -331,6 +351,10 @@ struct HistoryView: View {
     /// Totaux servant aux moyennes et au bilan (journée en cours exclue tant qu'elle est inachevée).
     private var totals: [DailyTotal] {
         HydrationStats.joursRévolus(objectifsVisibles.map(\.totalDaté), aujourdhui: .now)
+    }
+
+    private var aUnJourRévolu: Bool {
+        objectifsVisibles.contains { $0.totalDaté.total.reached || !Calendar.current.isDateInToday($0.date) }
     }
 
     private var série: Int {
