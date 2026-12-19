@@ -65,9 +65,27 @@ weekday, detected from the last 4 weeks of Health data), the home screen says so
 With Wello+ and reminders on, a local notification does too, half an hour after the usual wake-up
 time (planned up to 3 days ahead, silent on quiet days; toggle in Profile).
 
+## Sweat test and workout plan
+
+Profile ▸ **Sweat test** (free): weigh yourself before and after a workout of at least 30 min.
+Wello derives the loss (weight difference + drunk − urine) in liters per hour. Averaged over the
+last 12 tests; from 3 tests at least 5 °C apart, it also follows the heat.
+
+With Wello+, the result becomes a plan for the next workout: what to drink before, every 15 min,
+and after. The usual workout (same detection as the briefing) brings its duration and forecast,
+and the plan shows on the home screen that day. Rules, in `WelloKit/Transpiration.swift`:
+
+- the plan **never exceeds the expected loss** (overdrinking is more dangerous than a slight deficit);
+- 200 ml at most every 15 min; nothing during workouts under 45 min; a salt reminder beyond 90 min;
+- impossible values and tests that are too short are refused.
+
+The suggested temperature is the day's maximum, adjustable by hand. The daily goal is unchanged.
+Tests live in `UserDefaults` (`TranspirationStore`), outside the SwiftData schema; they are included
+in backups and removed by both erase actions.
+
 ## Backup and restore
 
-Profile ▸ **Backup** (free) writes a versioned JSON file: intake, goals, settings. The user keeps
+Profile ▸ **Backup** (free) writes a versioned JSON file: intake, goals, settings, sweat tests. The user keeps
 it wherever they like; it is **not encrypted**. Restoring **merges**: missing entries and days are
 added, nothing is deleted, and profile settings are replaced. Restoring twice adds no duplicates.
 Format and validation live in `WelloKit/Sauvegarde.swift`.
@@ -83,7 +101,7 @@ sentence really states it. Nothing is logged without confirmation. Elsewhere the
 
 Profile ▸ **Privacy**, two distinct actions:
 
-- **Erase my history** — intake, goals, and local caches. The profile survives, today's
+- **Erase my history** — intake, goals, sweat tests, and local caches. The profile survives, today's
   goal is recalculated immediately: no onboarding to redo.
 - **Erase everything and start over** — the profile too: the app returns to its first
   launch.
@@ -200,8 +218,8 @@ subscription (`com.wello.plus.annual`, 7-day free trial) and a lifetime non-cons
 mirrors both products for local testing. StoreKit emits nothing when a subscription expires, so
 the entitlement is re-evaluated at launch and on foreground, and revoked only when known
 transactions prove it is over (2-day offline tolerance). Wello+ unlocks: unlimited history, CSV export,
-advanced goal tuning (build, manual adjustment, effort/heat sensitivities), alternate app
-icons and colored themes.
+advanced goal tuning (build, manual adjustment, effort/heat sensitivities), the workout drinking
+plan, alternate app icons and colored themes.
 
 ## Themes
 

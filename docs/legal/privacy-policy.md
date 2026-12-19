@@ -12,13 +12,16 @@ d'analyse tiers.
 - **Tes prises d'hydratation, ton profil et tes objectifs** sont stockés localement sur ton
   appareil (base de données SwiftData). Wello ne les envoie
   jamais sur Internet.
+- **Tes tests de transpiration**, si tu en fais : les poids, durées et volumes que tu saisis
+  restent sur ton appareil. Wello ne lit pas ton poids dans l'app Santé et ne l'y écrit pas.
 - **Santé (HealthKit)**, si tu l'autorises : Wello lit tes séances et ton énergie active (pour
   ajuster l'objectif à ton effort), ton analyse de sommeil (pour situer ta fenêtre d'éveil et
   placer les rappels aux bonnes heures), ainsi que tes prises d'eau et de boissons alcoolisées
   enregistrées par d'autres apps (pour ne pas les compter deux fois). Wello écrit tes prises
   d'eau dans l'app Santé. Ces échanges se font uniquement entre Wello et l'app Santé d'Apple,
   sur ton appareil. Tes séances servent aussi à repérer tes habitudes
-  (« séance le mardi soir ») pour le briefing du matin. Wello ne transmet pas tes données de santé et
+  (« séance le mardi soir ») pour le briefing du matin et le plan de boisson de ta séance, et à
+  proposer la durée de ta séance pendant un test de transpiration. Wello ne transmet pas tes données de santé et
   ne s'en sert jamais à des fins
   publicitaires ou de profilage.
   Wello peut être réveillée en arrière-plan par l'app Santé lorsqu'une séance se termine ou
@@ -34,7 +37,7 @@ d'analyse tiers.
 
 Si tu crées une sauvegarde ou un export depuis l'app, le fichier contient tes prises (y
 compris celles importées de l'app Santé), tes objectifs et, pour la sauvegarde, tes
-réglages. Il n'est pas chiffré. C'est toi qui choisis où il va ; Wello n'en reçoit aucune
+réglages et tes tests de transpiration (poids compris). Il n'est pas chiffré. C'est toi qui choisis où il va ; Wello n'en reçoit aucune
 copie.
 
 ## Saisie par description
@@ -69,7 +72,7 @@ tu partages toi-même un fichier de sauvegarde ou d'export.
 Toutes tes données vivent sur ton appareil. Désinstaller Wello les supprime définitivement.
 
 Depuis l'app, l'onglet **Profil ▸ Confidentialité** propose deux gestes : **effacer ton
-historique** (prises, objectifs et caches ; ton profil est conservé) ou **tout effacer et
+historique** (prises, objectifs, tests de transpiration et caches ; ton profil est conservé) ou **tout effacer et
 repartir de zéro** (profil compris). Les deux proposent de supprimer aussi les prises d'eau que
 Wello a écrites dans l'app Santé. Les prises enregistrées par d'autres apps restent gérées par
 l'app Santé, où tu peux les consulter et les supprimer à tout moment.

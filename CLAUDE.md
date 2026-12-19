@@ -108,7 +108,7 @@ exigent d'ajouter les assets `AppIcon-Aurore/-Menthe/-Crepuscule` + de déclarer
 Localisation : langue de base **fr** + **7 langues** traduites (en, es, de, it, pt-BR, ja, zh-Hans).
 `knownRegions` (pbxproj) contient les 8 régions. Étape manuelle : ajouter `Wello/Wello/Localizable.xcstrings`
 au target app (Target Membership), puis un build extrait automatiquement les nouvelles clés manquantes.
-Le catalogue (440 clés) est **entièrement traduit** dans les 7 langues (la clé vide `""` est ignorée). Les littéraux SwiftUI sont des `LocalizedStringKey` (aucun `String(localized:)` requis) — mais un paramètre `String` affiché par `Text(variable)` ou une chaîne
+Le catalogue (513 clés) est **entièrement traduit** dans les 7 langues (la clé vide `""` est ignorée). Les littéraux SwiftUI sont des `LocalizedStringKey` (aucun `String(localized:)` requis) — mais un paramètre `String` affiché par `Text(variable)` ou une chaîne
 interpolée dans une autre ne sont **jamais** traduits : typer `LocalizedStringKey`, phrases entières.
 Les phrases Siri ont leur catalogue : `Wello/Wello/AppShortcuts.xcstrings`.
 Les extensions ont **leur propre catalogue** (bundle séparé : le catalogue app ne les couvre pas) :
@@ -116,6 +116,9 @@ Les extensions ont **leur propre catalogue** (bundle séparé : le catalogue app
 synchronisés → rattachés automatiquement). Une chaîne ajoutée dans une extension va dans SON catalogue.
 Une clé sans traduction retombe sur le français (fallback sûr). Après ajout de clés, penser à compléter
 les 7 langues (une clé partiellement traduite retombe sur le fr pour les langues manquantes).
+
+Test de transpiration (`Transpiration.swift` dans WelloKit, `TranspirationStore`, `TranspirationView`) :
+le total d'un `PlanSéance` ne doit **jamais** dépasser la perte attendue (risque d'hyponatrémie).
 
 Saisie en langage naturel (`InterpreteBoissons.swift`, FoundationModels, iOS 26) : garder
 `#if canImport(FoundationModels)`, la CI (Xcode 16.4) n'a pas ce framework. Le modèle invente des
