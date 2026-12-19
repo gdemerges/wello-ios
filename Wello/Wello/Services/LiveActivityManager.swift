@@ -2,54 +2,59 @@ import Foundation
 import ActivityKit
 import WelloKit
 
-/// Gère la Live Activity d'hydratation du jour : démarrage paresseux à la première prise,
-/// mises à jour à chaque changement, fin quand il n'y a plus d'objectif (nouveau jour non calculé).
+/// Gère la Live Activity d'hydratation du jour : démarrage, mises à jour à chaque changement, fin
+/// quand il n'y a plus d'objectif (nouveau jour non calculé).
 ///
 /// Entièrement inerte si l'utilisateur a désactivé les Live Activities (réglages) ou si le
 /// système ne les supporte pas : aucune erreur remontée, l'app reste utilisable normalement.
 @MainActor
 final class LiveActivityManager {
-    /// `nil` tant qu'on ne s'est pas encore rattaché : au lancement de l'app, une activité de la
-    /// veille (ou d'un précédent premier plan) peut déjà tourner côté système. Sans rattachement,
-    /// `mettreÀJour` en créerait une seconde — l'ancienne restant figée à l'écran verrouillé.
-    private var activité: Activity<HydrationActivityAttributes>?
-    private var rattachée = false
+    private typealias Activité = Activity<HydrationActivityAttributes>
+    private let défauts: UserDefaults
+    private static let cléDébut = "wello.liveActivity.debut"
 
-    /// Retrouve une éventuelle Live Activity déjà en cours (créée avant ce lancement du process).
-    private func rattacherSiNécessaire() {
-        guard !rattachée else { return }
-        rattachée = true
-        activité = Activity<HydrationActivityAttributes>.activities.first
+    init(défauts: UserDefaults = .standard) {
+        self.défauts = défauts
+    }
+
+    /// Activités réellement affichées, relues à chaque fois : une référence gardée en mémoire
+    /// survivait à la fin de l'activité (8 h, ou balayée), et plus rien ne s'affichait ensuite.
+    private var enCours: [Activité] {
+        Activité.activities.filter { $0.activityState == .active || $0.activityState == .stale }
     }
 
     /// Démarre la Live Activity si aucune n'est en cours, sinon met à jour son contenu.
-    /// No-op tant que l'objectif n'est pas calculé (`objectifML == 0`) : on termine alors une
-    /// éventuelle activité résiduelle.
+    /// Sans objectif calculé (`objectifML == 0`), termine une éventuelle activité résiduelle.
     func mettreÀJour(consomméML: Int, objectifML: Int) {
-        rattacherSiNécessaire()
         guard objectifML > 0 else { terminer(); return }
+        let maintenant = Date.now
         let état = HydrationActivityAttributes.ContentState(consomméML: consomméML, objectifML: objectifML,
                                                              themeRaw: WelloTheme.current.rawValue)
-
-        if let activité {
-            Task { await activité.update(ActivityContent(state: état, staleDate: nil)) }
-        } else {
-            guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-            activité = try? Activity.request(
-                attributes: HydrationActivityAttributes(),
-                content: ActivityContent(state: état, staleDate: nil),
-                pushType: nil)
+        // Périmée à minuit : personne ne réveille l'app à cette heure-là, mais le système redessine
+        // alors l'activité, qui cesse d'afficher le total de la veille.
+        let cal = Calendar.current
+        let contenu = ActivityContent(state: état, staleDate: cal.date(byAdding: .day, value: 1,
+                                                                       to: cal.startOfDay(for: maintenant)))
+        let activités = enCours
+        switch RelanceActivité.décider(enCours: !activités.isEmpty,
+                                       débutéeÀ: défauts.object(forKey: Self.cléDébut) as? Date,
+                                       maintenant: maintenant) {
+        case .mettreÀJour:
+            Task { for a in activités { await a.update(contenu) } }
+        case .démarrer:
+            guard ActivityAuthorizationInfo().areActivitiesEnabled,
+                  (try? Activité.request(attributes: HydrationActivityAttributes(), content: contenu,
+                                         pushType: nil)) != nil else { return }
+            défauts.set(maintenant, forKey: Self.cléDébut)
+        case .laisserFermée:
+            break
         }
     }
 
-    /// Termine immédiatement la Live Activity en cours (fin de journée / objectif indisponible).
+    /// Termine immédiatement la Live Activity en cours (objectif indisponible).
     func terminer() {
-        guard let activité else { return }
-        let dernierÉtat = activité.content.state
-        Task {
-            await activité.end(ActivityContent(state: dernierÉtat, staleDate: nil),
-                               dismissalPolicy: .immediate)
-        }
-        self.activité = nil
+        défauts.removeObject(forKey: Self.cléDébut)
+        let activités = enCours
+        Task { for a in activités { await a.end(nil, dismissalPolicy: .immediate) } }
     }
 }

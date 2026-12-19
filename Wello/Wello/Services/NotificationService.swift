@@ -138,8 +138,8 @@ final class NotificationService: NotificationServicing, @unchecked Sendable {
         contenu.categoryIdentifier = Self.catégorieRappel
         contenu.sound = .default
 
-        // Dans 5 min ; on évite de superposer aux rappels horaires (jamais deux rapprochés).
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 5 * 60, repeats: false)
+        // On évite de superposer aux rappels horaires (jamais deux rapprochés).
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: RappelPostSéance.délai, repeats: false)
         let req = UNNotificationRequest(identifier: "wello.postseance", content: contenu, trigger: trigger)
         try? await center.add(req)
     }

@@ -47,7 +47,7 @@ final class HydrationStore {
     private let calculator = HydrationCalculator()
     private let planner = AdaptiveReminderPlanner()
     /// Live Activity de progression du jour (écran verrouillé + Dynamic Island). Inerte si désactivée.
-    private let liveActivity = LiveActivityManager()
+    private let liveActivity: LiveActivityManager
     /// Lit le palier au moment de planifier (injecté pour découpler le store de l'EntitlementStore).
     private let rappelsAdaptatifsDébloqués: @MainActor () -> Bool
     /// Caches hors SwiftData. Injecté : partagé entre tests, un relevé météo fuyait de l'un à l'autre.
@@ -180,6 +180,7 @@ final class HydrationStore {
         self.watchSync = watchSync
         self.rappelsAdaptatifsDébloqués = rappelsAdaptatifsDébloqués
         self.défauts = défauts
+        self.liveActivity = LiveActivityManager(défauts: défauts)
         self.rappelsCoupésAujourdhui = Self.rappelsCoupésEncoreValide(défauts)
         backfillConsomméSiNécessaire()
         self.consomméAujourdhui = consommé(du: .now)
@@ -324,7 +325,11 @@ final class HydrationStore {
             // Recalcul throttlé, mais une prise a pu être saisie hors de l'app entre-temps
             // (widget, Siri, Bouton Action) : on resynchronise le consommé — et lui seul — plutôt
             // que de laisser série, Watch et Live Activity sur une valeur périmée.
-            if consommé(du: .now) != consomméAujourdhui { propagerChangement() }
+            if consommé(du: .now) != consomméAujourdhui {
+                propagerChangement()
+                // Objectif peut-être atteint entre-temps : les rappels du jour n'ont plus lieu d'être.
+                if let objectif = breakdown?.totalML { await planifierSelonPalier(objectifML: objectif) }
+            }
             await écrirePrisesDuWidgetDansSanté()
             return
         }
@@ -497,6 +502,9 @@ final class HydrationStore {
         if let déjàNotifié = défauts.object(forKey: clé) as? Date, déjàNotifié >= fin {
             return
         }
+        guard RappelPostSéance.estOpportun(maintenant: .now, coupéAujourdhui: rappelsCoupésAujourdhui,
+                                           objectifAtteint: consomméAujourdhui >= (breakdown?.totalML ?? .max))
+        else { return }
         await notifications.programmerRappelPostSéance()
         défauts.set(fin, forKey: clé)
     }
@@ -533,10 +541,11 @@ final class HydrationStore {
     /// Enregistre une prise (eau ou autre boisson) : SwiftData (source de vérité) + écriture
     /// HealthKit de l'hydratation effective positive (une boisson à effectif ≤ 0 n'écrit rien).
     /// `date` rattrape une prise oubliée, aujourd'hui ou un jour passé ; `nil` = maintenant.
-    func log(ml: Int, drink: DrinkType = .water, coefficient: Double = 1.0, date: Date? = nil) async {
+    func log(ml: Int, drink: DrinkType = .water, coefficient: Double = 1.0, date: Date? = nil,
+             source: String = "app") async {
         let maintenant = Date.now
         let heure = min(date ?? maintenant, maintenant)
-        let entrée = HydrationLog(amountML: ml, loggedAt: heure, source: "app",
+        let entrée = HydrationLog(amountML: ml, loggedAt: heure, source: source,
                                   drinkType: drink.rawValue, coefficient: coefficient)
         modelContext.insert(entrée)
         if heure < maintenant { rattrapage = (entrée, maintenant) }
@@ -550,6 +559,17 @@ final class HydrationStore {
         if let objectif = breakdown?.totalML {
             await planifierSelonPalier(objectifML: objectif)
         }
+    }
+
+    /// Prise demandée par le widget, Siri ou le Centre de contrôle : même chemin qu'une saisie dans
+    /// l'app. Enregistrée sans attendre la sauvegarde automatique, car l'app, réveillée sans
+    /// interface, peut être suspendue juste après. Renvoie le total du jour.
+    func enregistrerPriseExterne(ml: Int) async throws -> Int {
+        // La source « widget » fait réessayer l'écriture dans Santé si l'appareil est verrouillé.
+        await log(ml: ml, source: "widget")
+        try modelContext.save()
+        rechargerWidgets()   // relus avant la sauvegarde, ils afficheraient encore l'ancien total
+        return consomméAujourdhui
     }
 
     /// Corrige une prise (volume, boisson, heure) sans la changer de jour. Santé ne sait pas modifier
