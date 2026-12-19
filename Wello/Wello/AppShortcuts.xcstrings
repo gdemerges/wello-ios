@@ -81,6 +81,140 @@
           }
         }
       }
+    },
+    "Ajoute ${contenance} à ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Add ${contenance} to ${applicationName}",
+              "I drank ${contenance} in ${applicationName}"
+            ]
+          }
+        },
+        "es": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Añade ${contenance} a ${applicationName}",
+              "He bebido ${contenance} en ${applicationName}"
+            ]
+          }
+        },
+        "de": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Füge ${contenance} zu ${applicationName} hinzu",
+              "Ich habe ${contenance} getrunken in ${applicationName}"
+            ]
+          }
+        },
+        "it": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Aggiungi ${contenance} a ${applicationName}",
+              "Ho bevuto ${contenance} in ${applicationName}"
+            ]
+          }
+        },
+        "pt-BR": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Adicione ${contenance} ao ${applicationName}",
+              "Bebi ${contenance} no ${applicationName}"
+            ]
+          }
+        },
+        "ja": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "${applicationName}に${contenance}を追加",
+              "${applicationName}で${contenance}を飲んだ"
+            ]
+          }
+        },
+        "zh-Hans": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "在${applicationName}中添加${contenance}",
+              "在${applicationName}中记录我喝了${contenance}"
+            ]
+          }
+        }
+      }
+    },
+    "Ajoute une quantité à ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Add an amount to ${applicationName}",
+              "Log an amount of water with ${applicationName}"
+            ]
+          }
+        },
+        "es": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Añade una cantidad a ${applicationName}",
+              "Registra una cantidad de agua con ${applicationName}"
+            ]
+          }
+        },
+        "de": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Füge eine Menge zu ${applicationName} hinzu",
+              "Erfasse eine Wassermenge mit ${applicationName}"
+            ]
+          }
+        },
+        "it": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Aggiungi una quantità a ${applicationName}",
+              "Registra una quantità d'acqua con ${applicationName}"
+            ]
+          }
+        },
+        "pt-BR": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Adicione uma quantidade ao ${applicationName}",
+              "Registre uma quantidade de água com ${applicationName}"
+            ]
+          }
+        },
+        "ja": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "${applicationName}に量を指定して追加",
+              "${applicationName}で水の量を記録"
+            ]
+          }
+        },
+        "zh-Hans": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "在${applicationName}中添加指定水量",
+              "用${applicationName}记录水量"
+            ]
+          }
+        }
+      }
     }
   },
   "version": "1.0"
