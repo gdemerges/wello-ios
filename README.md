@@ -58,6 +58,27 @@ refreshes the widget, Watch, and Live Activity without the app being open. The w
 doesn't query GPS (weather is read from cache): outside the foreground, a location fix is
 slow and the wake-up must be acknowledged quickly.
 
+## Morning briefing
+
+When the day will need more water than a quiet one (heat, or a workout you usually do on that
+weekday, detected from the last 4 weeks of Health data), the home screen says so in the morning.
+With Wello+ and reminders on, a local notification does too, half an hour after the usual wake-up
+time (planned up to 3 days ahead, silent on quiet days; toggle in Profile).
+
+## Backup and restore
+
+Profile ▸ **Backup** (free) writes a versioned JSON file: intake, goals, settings. The user keeps
+it wherever they like; it is **not encrypted**. Restoring **merges**: missing entries and days are
+added, nothing is deleted, and profile settings are replaced. Restoring twice adds no duplicates.
+Format and validation live in `WelloKit/Sauvegarde.swift`.
+
+## Describing a drink in words
+
+With Wello+, on iOS 26+ devices with Apple Intelligence, the entry sheet accepts a sentence ("a
+large coffee and a can of soda"). Apple's **on-device** model only recognizes drinks and
+containers; volumes come from `WelloKit/BoissonDecrite.swift`, and a volume is kept only if the
+sentence really states it. Nothing is logged without confirmation. Elsewhere the field is hidden.
+
 ## Erasing your data
 
 Profile ▸ **Privacy**, two distinct actions:
@@ -202,7 +223,12 @@ back to English.
 `AddWaterIntent` (shared between the app and widget targets) logs an intake entry
 silently — no app launch — from the medium widget's quick-add buttons, the Control Widget
 (Control Center / Lock Screen), and the Action Button. `WaterAppShortcuts` exposes a
-preset 250 ml shortcut to **Siri** and **Spotlight**.
+preset 250 ml shortcut to **Siri** and **Spotlight**, plus two with a chosen amount: a container
+("add a bottle to Wello") or exact milliliters, asked by Siri (`AjoutsVocaux.swift`).
+
+`AddWaterIntent` is a `LiveActivityIntent`: the system runs it in the **app's** process, so an
+entry from the widget goes through `HydrationStore` (reminders, Health, Live Activity) via
+`PriseExterne`. If the app isn't reachable, it writes to the shared store directly.
 
 ## Accessibility
 
@@ -226,7 +252,7 @@ preset 250 ml shortcut to **Siri** and **Spotlight**.
 Home Screen widgets (small: goal ring; medium: bar + quick-add buttons +150/+250/+500) and
 Lock Screen accessories (circular, rectangular, inline), sharing data with the app via the
 `group.Life.Wello` App Group (single SwiftData store, migrated from the local store on
-first launch). A Control Widget adds a one-tap "+250 ml" button to Control Center and the
+first launch). A Control Widget adds a one-tap button (250 ml by default, configurable) to Control Center and the
 Lock Screen. A Live Activity shows the day's progress on the Lock Screen and in the
 Dynamic Island while tracking is active.
 

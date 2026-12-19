@@ -1,6 +1,6 @@
 # Politique de confidentialité — Wello
 
-*Dernière mise à jour : 8 juillet 2026*
+*Dernière mise à jour : 19 décembre 2026*
 
 Wello est une application de suivi d'hydratation conçue pour respecter pleinement ta vie
 privée. **Wello fonctionne à 100 % sur ton appareil. Nous ne collectons, ne transmettons ni
@@ -10,13 +10,16 @@ d'analyse tiers.
 ## Données que Wello traite (et qui ne quittent pas ton appareil)
 
 - **Tes prises d'hydratation, ton profil et tes objectifs** sont stockés localement sur ton
-  appareil (base de données SwiftData). Ils ne sont jamais envoyés sur Internet.
+  appareil (base de données SwiftData). Wello ne les envoie
+  jamais sur Internet.
 - **Santé (HealthKit)**, si tu l'autorises : Wello lit tes séances et ton énergie active (pour
   ajuster l'objectif à ton effort), ton analyse de sommeil (pour situer ta fenêtre d'éveil et
   placer les rappels aux bonnes heures), ainsi que tes prises d'eau et de boissons alcoolisées
   enregistrées par d'autres apps (pour ne pas les compter deux fois). Wello écrit tes prises
   d'eau dans l'app Santé. Ces échanges se font uniquement entre Wello et l'app Santé d'Apple,
-  sur ton appareil. Wello n'exporte pas tes données de santé et ne s'en sert jamais à des fins
+  sur ton appareil. Tes séances servent aussi à repérer tes habitudes
+  (« séance le mardi soir ») pour le briefing du matin. Wello ne transmet pas tes données de santé et
+  ne s'en sert jamais à des fins
   publicitaires ou de profilage.
   Wello peut être réveillée en arrière-plan par l'app Santé lorsqu'une séance se termine ou
   qu'une prise est ajoutée, afin de recalculer ton objectif : ce traitement reste entièrement
@@ -26,6 +29,18 @@ d'analyse tiers.
   n'est pas conservée ni associée à ton identité.
 - **Notifications**, si tu les autorises : les rappels sont planifiés localement par ton
   appareil. Aucune notification n'est envoyée depuis un serveur.
+
+## Sauvegarde et export
+
+Si tu crées une sauvegarde ou un export depuis l'app, le fichier contient tes prises (y
+compris celles importées de l'app Santé), tes objectifs et, pour la sauvegarde, tes
+réglages. Il n'est pas chiffré. C'est toi qui choisis où il va ; Wello n'en reçoit aucune
+copie.
+
+## Saisie par description
+
+Si ton appareil prend en charge Apple Intelligence, tu peux décrire tes boissons avec une
+phrase. Elle est analysée par le modèle d'Apple, sur ton appareil. Wello ne la conserve pas.
 
 ## Météo
 
@@ -46,7 +61,8 @@ tu fais dans l'application n'est mesuré à distance.
 
 ## Partage avec des tiers
 
-Aucun. Wello ne partage tes données avec personne, car elles ne quittent pas ton appareil.
+Aucun. Wello ne partage tes données avec personne, car elles ne quittent ton appareil que si
+tu partages toi-même un fichier de sauvegarde ou d'export.
 
 ## Suppression de tes données
 
