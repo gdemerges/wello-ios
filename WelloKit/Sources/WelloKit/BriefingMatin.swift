@@ -4,9 +4,11 @@ import Foundation
 public struct SéancePassée: Sendable, Equatable {
     public let début: Date
     public let kcal: Double
-    public init(début: Date, kcal: Double) {
+    public let minutes: Int
+    public init(début: Date, kcal: Double, minutes: Int = 0) {
         self.début = début
         self.kcal = kcal
+        self.minutes = minutes
     }
 }
 
@@ -15,9 +17,12 @@ public struct SéanceProbable: Sendable, Equatable {
     /// Heure habituelle, en minutes depuis minuit.
     public let minute: Int
     public let kcal: Double
-    public init(minute: Int, kcal: Double) {
+    /// Durée habituelle (minutes) ; 0 si inconnue.
+    public let durée: Int
+    public init(minute: Int, kcal: Double, durée: Int = 0) {
         self.minute = minute
         self.kcal = kcal
+        self.durée = durée
     }
 }
 
@@ -58,6 +63,7 @@ public enum BriefingMatin {
         let cible = calendar.startOfDay(for: jour)
         var minutes: [Int] = []
         var énergies: [Int] = []
+        var durées: [Int] = []
         for semaine in 1...semaines {
             guard let passé = calendar.date(byAdding: .day, value: -7 * semaine, to: cible) else { continue }
             let duJour = historique.filter { calendar.isDate($0.début, inSameDayAs: passé) }
@@ -65,9 +71,10 @@ public enum BriefingMatin {
             guard let principale = duJour.max(by: { $0.kcal < $1.kcal }), principale.kcal > 0 else { continue }
             minutes.append(AdaptiveReminderPlanner.minuteDuJour(principale.début, calendar))
             énergies.append(Int(duJour.reduce(0) { $0 + $1.kcal }.rounded()))
+            durées.append(principale.minutes)
         }
         guard minutes.count >= récurrenceMin else { return nil }
-        return SéanceProbable(minute: médiane(minutes), kcal: Double(médiane(énergies)))
+        return SéanceProbable(minute: médiane(minutes), kcal: Double(médiane(énergies)), durée: médiane(durées))
     }
 
     /// Compare la journée attendue à un jour calme, avec le même calcul que l'objectif.

@@ -122,14 +122,18 @@ public struct Sauvegarde: Codable, Sendable, Equatable {
     public var jours: [Jour]
     /// Coefficients de boisson personnalisés (Wello+).
     public var coefficients: [String: Double]
+    /// Tests de transpiration. Absent des fichiers antérieurs à la v1.1 ; la v1.0 l'ignore.
+    public var transpiration: [MesureTranspiration]?
 
-    public init(crééeLe: Date, profil: Profil?, prises: [Prise], jours: [Jour], coefficients: [String: Double]) {
+    public init(crééeLe: Date, profil: Profil?, prises: [Prise], jours: [Jour], coefficients: [String: Double],
+                transpiration: [MesureTranspiration]? = nil) {
         self.version = Self.versionCourante
         self.crééeLe = crééeLe
         self.profil = profil
         self.prises = prises
         self.jours = jours
         self.coefficients = coefficients
+        self.transpiration = transpiration
     }
 
     public enum Erreur: Error, Equatable {
@@ -159,6 +163,7 @@ public struct Sauvegarde: Codable, Sendable, Equatable {
         s.jours = s.jours.filter { $0.estValide(maintenant: maintenant) }
         s.coefficients = s.coefficients.filter { DrinkType(rawValue: $0.key) != nil && coefficientRange.contains($0.value) }
         s.profil = s.profil?.borné()
+        s.transpiration = s.transpiration?.filter { $0.problème == nil && $0.date <= maintenant.addingTimeInterval(86_400) }
         return s
     }
 

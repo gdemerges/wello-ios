@@ -11,6 +11,8 @@ public enum PremiumFeature: String, Sendable, CaseIterable {
     case themes
     case adaptiveReminders
     case widget
+    /// Conseil pour la prochaine séance. Le test de transpiration et son résultat sont gratuits.
+    case sportPlan
 }
 
 /// Palier d'accès de l'utilisateur.
