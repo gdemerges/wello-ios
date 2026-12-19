@@ -63,6 +63,8 @@ protocol WeatherServicing: Sendable {
 
 /// Localisation one-shot pour alimenter la météo.
 protocol LocationServicing: Sendable {
+    /// Demande l'autorisation si elle n'a jamais été posée, et attend la réponse (sans relever la position).
+    func demanderAutorisation() async
     /// Coordonnées actuelles, ou nil si refusé/indisponible.
     func coordonnéesActuelles() async -> (latitude: Double, longitude: Double)?
 }

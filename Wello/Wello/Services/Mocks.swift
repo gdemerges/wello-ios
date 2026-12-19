@@ -33,6 +33,7 @@ struct MockWeatherService: WeatherServicing {
 
 struct MockLocationService: LocationServicing {
     var coords: (latitude: Double, longitude: Double)? = (48.85, 2.35)
+    func demanderAutorisation() async {}
     func coordonnéesActuelles() async -> (latitude: Double, longitude: Double)? { coords }
 }
 

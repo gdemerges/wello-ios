@@ -64,6 +64,8 @@ struct PaywallView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var produits: [StoreProduct] = []
+    /// Vrai tant que l'App Store n'a pas répondu (hors ligne, il répond par une liste vide).
+    @State private var chargement = true
     @State private var sélection: String?
     @State private var enCours = false
     @State private var messageErreur: String?
@@ -111,14 +113,18 @@ struct PaywallView: View {
                     Button("Fermer") { dismiss() }
                 }
             }
-            .task {
-                produits = await entitlements.produits()
-                // Présélection : l'annuel (offre mise en avant), sinon le premier disponible.
-                if sélection == nil {
-                    sélection = produits.first(where: { $0.kind == .annual })?.id ?? produits.first?.id
-                }
-            }
+            .task { await charger() }
         }
+    }
+
+    private func charger() async {
+        chargement = true
+        produits = await entitlements.produits()
+        // Présélection : l'annuel (offre mise en avant), sinon le premier disponible.
+        if sélection == nil {
+            sélection = produits.first(where: { $0.kind == .annual })?.id ?? produits.first?.id
+        }
+        chargement = false
     }
 
     private var enTête: some View {
@@ -156,10 +162,26 @@ struct PaywallView: View {
         }
     }
 
-    /// Les deux offres, sélectionnables (radio). Vide tant que StoreKit n'a pas répondu.
+    /// Les deux offres, sélectionnables (radio).
     @ViewBuilder private var offres: some View {
-        if produits.isEmpty {
+        if produits.isEmpty && chargement {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
+        } else if produits.isEmpty {
+            VStack(spacing: 4) {
+                Text("L'App Store ne répond pas. Vérifie ta connexion.")
+                    .font(.welloProseDouce)
+                    .foregroundStyle(WelloTheme.inkSoft)
+                    .multilineTextAlignment(.center)
+                Button { Task { await charger() } } label: {
+                    Label("Réessayer", systemImage: "arrow.clockwise")
+                        .font(.system(.headline, design: .rounded))
+                        .foregroundStyle(WelloTheme.accentTexte)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(maxWidth: .infinity)
         } else {
             VStack(spacing: 12) {
                 ForEach(produits) { carteOffre($0) }
@@ -258,14 +280,17 @@ struct PaywallView: View {
     /// Sortie explicite du paywall d'accueil : même poids visuel qu'un vrai bouton, jamais
     /// un lien gris minuscule. L'app entière reste utilisable sans Wello+.
     private var boutonPlusTard: some View {
-        Button("Continuer sans Wello+") { dismiss() }
-            .font(.system(.headline, design: .rounded))
-            .foregroundStyle(WelloTheme.inkSoft)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .background(WelloTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .buttonStyle(.plain)
-            .disabled(enCours)
+        // Mise en forme dans le label : appliquée au bouton, seul le texte répondait au toucher.
+        Button { dismiss() } label: {
+            Text("Continuer sans Wello+")
+                .font(.system(.headline, design: .rounded))
+                .foregroundStyle(WelloTheme.inkSoft)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(WelloTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(enCours)
     }
 
     private var boutonRestaurer: some View {

@@ -4,11 +4,14 @@ import WelloKit
 /// Onboarding de premier lancement : écrans d'intro + choix obligatoire du sexe (base EFSA),
 /// puis une page « valeur révélée » qui montre l'objectif calculé avant d'entrer dans l'app.
 struct OnboardingView: View {
+    /// Pose les demandes système depuis la page qui les explique, et rend la main une fois répondues.
+    let demanderAutorisations: () async -> Void
     /// Appelé au tap final « Commencer », avec le sexe choisi.
     let onTerminé: (BiologicalSex) -> Void
     @State private var page = 0
     @State private var sexeChoisi: BiologicalSex?
     @State private var méthode = false
+    @State private var demandeEnCours = false
     /// Taille de l'illustration suivant Dynamic Type.
     @ScaledMetric(relativeTo: .largeTitle) private var tailleIcône: CGFloat = 72
 
@@ -29,11 +32,13 @@ struct OnboardingView: View {
 
     /// Index de la page de choix du sexe (après les pages d'intro).
     private var pageSexe: Int { pages.count }
+    /// Index de la page « Tes autorisations » (dernière page d'intro).
+    private var pageAutorisations: Int { pages.count - 1 }
     /// Index de la page « valeur révélée » (après le choix du sexe).
     private var pageRévélation: Int { pages.count + 1 }
     private var estDernièrePage: Bool { page == pageRévélation }
     /// Sur la page de sexe, on bloque tant qu'aucun choix n'est fait.
-    private var boutonBloqué: Bool { page == pageSexe && sexeChoisi == nil }
+    private var boutonBloqué: Bool { demandeEnCours || (page == pageSexe && sexeChoisi == nil) }
 
     /// Objectif de base (EFSA) révélé en fin d'onboarding : calcul pur, sans activité ni météo
     /// (elles viennent au 1ᵉʳ refresh). C'est le socle scientifique personnalisé au sexe.
@@ -66,7 +71,17 @@ struct OnboardingView: View {
             Button {
                 if !estDernièrePage {
                     if boutonBloqué { return }
-                    withAnimation { page += 1 }
+                    if page == pageAutorisations {
+                        demandeEnCours = true
+                        Task {
+                            await demanderAutorisations()
+                            demandeEnCours = false
+                            // L'utilisateur a pu balayer les pages pendant les demandes.
+                            if page == pageAutorisations { withAnimation { page += 1 } }
+                        }
+                    } else {
+                        withAnimation { page += 1 }
+                    }
                 } else if let sexeChoisi {
                     onTerminé(sexeChoisi)
                 }
@@ -261,6 +276,6 @@ struct OnboardingView: View {
 
 #if DEBUG
 #Preview {
-    OnboardingView { _ in }
+    OnboardingView(demanderAutorisations: {}) { _ in }
 }
 #endif

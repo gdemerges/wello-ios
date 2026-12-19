@@ -48,7 +48,8 @@ HealthKit), check **Background Delivery**, and set in the target's Info.plist:
 - `NSHealthUpdateUsageDescription` — writing water intake to the Health app.
 - `NSLocationWhenInUseUsageDescription` — location for local weather.
 
-Notifications are requested on demand. **Every permission denial is handled**: the app
+All three system prompts are asked from the onboarding page that explains them, before the Wello+
+offer is shown. **Every permission denial is handled**: the app
 remains fully usable with manual entry (activity = 0, weather bonus = 0, no reminders).
 
 **Background**: Wello observes workouts and external water intake via `HKObserverQuery` +

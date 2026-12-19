@@ -284,6 +284,23 @@ final class HydrationStore {
         propagerChangement()
     }
 
+    /// Demande l'accès à Santé, une fois par session.
+    private func autoriserSanté() async {
+        guard !autorisationDemandée else { return }
+        await healthKit.requestAuthorization()
+        autorisationDemandée = true
+        démarrerObservationSanté()
+    }
+
+    /// Enchaîne les demandes système (Santé, position, notifications) depuis la page de l'onboarding
+    /// qui les explique. Déjà répondues, elles ne s'affichent plus. Sans cette étape, elles
+    /// s'empilaient par-dessus l'offre Wello+ présentée juste après.
+    func demanderAutorisations() async {
+        await autoriserSanté()
+        await location.demanderAutorisation()
+        if profilCourant().remindersEnabled { _ = await notifications.requestAuthorization() }
+    }
+
     private func entrées(_ profil: UserProfile, sexe: BiologicalSex, énergie: Double,
                          météo: WeatherSnapshot?) -> CalculatorInputs {
         CalculatorInputs(sex: sexe, activeEnergyKcal: énergie, weather: météo,
@@ -330,11 +347,7 @@ final class HydrationStore {
         // Demande d'autorisation HealthKit une seule fois par session (inutile ensuite). Réveillé
         // en arrière-plan, on ne demande rien : aucune interface ne peut s'afficher, et une
         // observation qui se déclenche prouve que la lecture est déjà accordée.
-        if !autorisationDemandée && !enArrièrePlan {
-            await healthKit.requestAuthorization()
-            autorisationDemandée = true
-            démarrerObservationSanté()
-        }
+        if !enArrièrePlan { await autoriserSanté() }
         let énergie = await healthKit.énergieActiveDuJour()
         dernièreÉnergie = énergie
         étatSources.énergieLueÀ = .now

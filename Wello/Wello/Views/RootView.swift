@@ -40,11 +40,16 @@ struct RootView: View {
         .onChange(of: theme.selected) { store.thèmeChangé() }
         .fullScreenCover(isPresented: Binding(get: { !hasOnboarded || sexeManquant },
                                               set: { _ in })) {
-            OnboardingView { sexe in
+            OnboardingView(demanderAutorisations: { await store.demanderAutorisations() }) { sexe in
                 store.profilCourant().sexe = sexe
                 hasOnboarded = true
-                Task { await store.refreshToday(force: true) }   // déclenche les demandes d'autorisation
-                présenterOffreAccueil()
+                Task {
+                    // Déjà répondues dans l'onboarding, sauf si ses pages ont été balayées : l'offre
+                    // n'arrive qu'ensuite, jamais sous une demande système.
+                    await store.demanderAutorisations()
+                    présenterOffreAccueil()
+                    await store.refreshToday(force: true)
+                }
             }
         }
         .onChange(of: scenePhase) { _, phase in
