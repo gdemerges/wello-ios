@@ -108,7 +108,7 @@ exigent d'ajouter les assets `AppIcon-Aurore/-Menthe/-Crepuscule` + de déclarer
 Localisation : langue de base **fr** + **7 langues** traduites (en, es, de, it, pt-BR, ja, zh-Hans).
 `knownRegions` (pbxproj) contient les 8 régions. Étape manuelle : ajouter `Wello/Wello/Localizable.xcstrings`
 au target app (Target Membership), puis un build extrait automatiquement les nouvelles clés manquantes.
-Le catalogue (513 clés) est **entièrement traduit** dans les 7 langues (la clé vide `""` est ignorée). Les littéraux SwiftUI sont des `LocalizedStringKey` (aucun `String(localized:)` requis) — mais un paramètre `String` affiché par `Text(variable)` ou une chaîne
+Le catalogue (528 clés) est **entièrement traduit** dans les 7 langues (la clé vide `""` est ignorée). Les littéraux SwiftUI sont des `LocalizedStringKey` (aucun `String(localized:)` requis) — mais un paramètre `String` affiché par `Text(variable)` ou une chaîne
 interpolée dans une autre ne sont **jamais** traduits : typer `LocalizedStringKey`, phrases entières.
 Les phrases Siri ont leur catalogue : `Wello/Wello/AppShortcuts.xcstrings`.
 Les extensions ont **leur propre catalogue** (bundle séparé : le catalogue app ne les couvre pas) :

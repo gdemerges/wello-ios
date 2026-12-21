@@ -9,6 +9,8 @@ struct HistoryView: View {
     @Query(sort: \DailyGoal.date, order: .reverse) private var objectifs: [DailyGoal]
     @Environment(\.modelContext) private var modelContext
     @State private var plage = 7
+    /// Jour touché sur le graphe.
+    @State private var jourChoisi: Date?
     @Environment(EntitlementStore.self) private var entitlements
     @State private var paywall = false
     @State private var partage: SharePayload?
@@ -289,9 +291,9 @@ struct HistoryView: View {
     private var grapheCard: some View {
         CardContainer {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Atteinte de l'objectif")
-                    .font(.welloEntête)
-                    .foregroundStyle(WelloTheme.ink)
+                let barres = self.barres
+                let choisi = barres.first { b in jourChoisi.map { Calendar.current.isDate($0, inSameDayAs: b.date) } ?? false }
+                entêteGraphe(choisi)
                 Chart {
                     ForEach(barres) { jour in
                         BarMark(
@@ -307,6 +309,7 @@ struct HistoryView: View {
                                                                     WelloTheme.waterBottom.opacity(0.4)],
                                                            startPoint: .top, endPoint: .bottom)))
                         .cornerRadius(4)
+                        .opacity(choisi == nil || choisi?.id == jour.id ? 1 : 0.4)
                         .accessibilityLabel(jour.date.formatted(.dateTime.weekday(.wide).day().month()))
                         .accessibilityValue(lecture(jour))
                     }
@@ -322,6 +325,11 @@ struct HistoryView: View {
                 }
                 .chartYScale(domain: 0...1.25)
                 .chartXScale(domain: domaine)
+                .chartXSelection(value: $jourChoisi)
+                // Un toucher sélectionne et la sélection reste ; le geste par défaut l'efface au lâcher.
+                .chartGesture { graphe in
+                    SpatialTapGesture().onEnded { graphe.selectXValue(at: $0.location.x) }
+                }
                 .chartYAxis(.hidden)
                 .chartXAxis {
                     // Semaine : chaque jour nommé sous sa barre. Mois : une date par semaine.
@@ -344,6 +352,46 @@ struct HistoryView: View {
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
         }
+    }
+
+    /// Titre du graphe, remplacé par le jour touché : son bilan, et l'accès à ses prises.
+    @ViewBuilder
+    private func entêteGraphe(_ choisi: JourBarre?) -> some View {
+        Group {
+            if let choisi {
+                NavigationLink {
+                    DayDetailView(date: choisi.date)
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(choisi.date, format: .dateTime.weekday(.wide).day().month())
+                                .font(.welloEntête)
+                                .foregroundStyle(WelloTheme.ink)
+                            Text("\(choisi.consommé) ml sur \(choisi.objectif), \(Int((choisi.ratio * 100).rounded())) %")
+                                .font(.welloProseDouce)
+                                .foregroundStyle(WelloTheme.inkSoft)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(WelloTheme.inkSoft.opacity(0.6))
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Atteinte de l'objectif")
+                        .font(.welloEntête)
+                        .foregroundStyle(WelloTheme.ink)
+                    Text("Touche une barre pour voir le jour")
+                        .font(.welloProseDouce)
+                        .foregroundStyle(WelloTheme.inkSoft)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
     }
 
     // MARK: Stats

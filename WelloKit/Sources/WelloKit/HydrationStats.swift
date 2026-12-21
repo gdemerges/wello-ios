@@ -116,6 +116,24 @@ public enum HydrationStats {
                    daysCounted: days.count)
     }
 
+    /// Jour de la semaine nettement sous les autres (`weekday` : 1 = dimanche), avec son taux moyen
+    /// d'atteinte et celui de l'ensemble. `nil` sans au moins 3 occurrences de chaque jour comparé,
+    /// ou si l'écart reste dans le bruit.
+    public static func jourFaible(_ jours: [DatedTotal], calendar: Calendar = .current)
+        -> (weekday: Int, taux: Double, tauxGlobal: Double)? {
+        let utiles = jours.filter { $0.total.goalML > 0 }
+        func moyenne(_ j: [DatedTotal]) -> Double {
+            j.reduce(0) { $0 + min(1, Double(max(0, $1.total.consumedML)) / Double($1.total.goalML)) } / Double(j.count)
+        }
+        let parJour = Dictionary(grouping: utiles) { calendar.component(.weekday, from: $0.date) }
+            .filter { $0.value.count >= 3 }
+        guard parJour.count >= 5 else { return nil }
+        let taux = parJour.mapValues(moyenne)
+        guard let pire = taux.min(by: { ($0.value, $0.key) < ($1.value, $1.key) }) else { return nil }
+        let global = moyenne(utiles)
+        return global - pire.value >= 0.10 ? (pire.key, pire.value, global) : nil
+    }
+
     /// Somme des ml par tranche de journée. Renvoie toujours les 5 tranches dans l'ordre
     /// canonique (matin→nuit), à 0 si aucune prise. `entries` = (heure 0…23, ml).
     public static func hydrationByPeriod(_ entries: [(hour: Int, ml: Int)]) -> [(period: DayPeriod, ml: Int)] {

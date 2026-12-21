@@ -1,7 +1,7 @@
 import Foundation
 
 /// Calcul d'affichage pour les widgets : dérive d'un couple (consommé, objectif) en ml
-/// la fraction de remplissage, le pourcentage et les libellés français formatés.
+/// la fraction de remplissage, le pourcentage et les libellés formatés.
 /// Pur et testable en CLI ; ne dépend ni de SwiftUI ni de SwiftData.
 public struct WidgetProgress: Sendable, Equatable {
     /// Consommé brut du jour (peut être négatif si des boissons diurétiques sont saisies).
@@ -29,21 +29,16 @@ public struct WidgetProgress: Sendable, Equatable {
         return Int((Double(consomméClampé) / Double(objectifML) * 100).rounded())
     }
 
-    /// Litres consommés, un chiffre après la virgule décimale française. Ex. "1,4".
-    public var consomméLitres: String { Self.litres(consomméClampé) }
-    /// Litres de l'objectif, format français. Ex. "2,3".
-    public var objectifLitres: String { Self.litres(objectifML) }
-
-    /// "1,4 / 2,3 L"
-    public var libelléValeurs: String { "\(consomméLitres) / \(objectifLitres) L" }
+    /// Litres consommés / objectif, avec le séparateur décimal de `locale` : « 1,4 / 2,3 L » en
+    /// français, « 1.4 / 2.3 L » en anglais.
+    public func libelléValeurs(locale: Locale) -> String {
+        "\(Self.litres(consomméClampé, locale)) / \(Self.litres(objectifML, locale)) L"
+    }
+    public var libelléValeurs: String { libelléValeurs(locale: .current) }
     /// "61 %"
     public var libelléPourcent: String { "\(pourcent) %" }
 
-    /// Formate des ml en litres « x,y » indépendamment de la locale système (déterministe).
-    private static func litres(_ ml: Int) -> String {
-        let liters = Double(ml) / 1000
-        let rounded = (liters * 10).rounded() / 10
-        let s = String(format: "%.1f", rounded)
-        return s.replacingOccurrences(of: ".", with: ",")
+    private static func litres(_ ml: Int, _ locale: Locale) -> String {
+        String(format: "%.1f", locale: locale, (Double(ml) / 100).rounded() / 10)
     }
 }

@@ -19,6 +19,16 @@ enum WelloShared {
         set { UserDefaults(suiteName: appGroupID)?.set(newValue.rawValue, forKey: "wello.theme") }
     }
 
+    /// Fenêtre d'éveil apprise par l'app, recopiée pour le plan du jour affiché par le widget.
+    static var fenêtre: FenêtreÉveil {
+        get {
+            guard let v = UserDefaults(suiteName: appGroupID)?.array(forKey: "wello.fenetre") as? [Int],
+                  v.count == 2 else { return .défaut }
+            return FenêtreÉveil(réveilMin: v[0], coucherMin: v[1])
+        }
+        set { UserDefaults(suiteName: appGroupID)?.set([newValue.réveilMin, newValue.coucherMin], forKey: "wello.fenetre") }
+    }
+
     /// Store partagé, dans le conteneur d'App Group (lisible/écrivable par les deux cibles).
     /// `nil` quand l'App Group n'est pas résolu (ex. canvas de preview Xcode sans entitlement).
     static var sharedStoreURL: URL? {

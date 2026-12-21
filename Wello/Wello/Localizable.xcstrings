@@ -934,6 +934,52 @@
         }
       }
     },
+    "%lld ml sur %lld, %lld %%": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ml von %lld, %lld %%"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ml of %lld, %lld%%"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ml de %lld, %lld %%"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ml su %lld, %lld%%"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld ml 中 %1$lld ml、%3$lld%%"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ml de %lld, %lld%%"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld / %2$lld 毫升，%3$lld%%"
+          }
+        }
+      }
+    },
     "%lld prise(s)": {
       "localizations": {
         "de": {
@@ -1774,6 +1820,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "运动"
+          }
+        }
+      }
+    },
+    "Affiche la suite de la journée": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt den Rest des Tages"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the rest of the day"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muestra el resto del día"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra il resto della giornata"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日の残りの予定を表示"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra o restante do dia"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示今天剩余的安排"
           }
         }
       }
@@ -3921,6 +4013,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "啤酒"
+          }
+        }
+      }
+    },
+    "Bois %lld ml maintenant": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trink jetzt %lld ml"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drink %lld ml now"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bebe %lld ml ahora"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bevi %lld ml adesso"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今 %lld ml 飲みましょう"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beba %lld ml agora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在喝 %lld 毫升"
           }
         }
       }
@@ -7616,6 +7754,52 @@
         }
       }
     },
+    "Il manquera environ %lld ml ce soir. Mieux vaut ça que tout boire d'un coup.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute Abend fehlen etwa %lld ml. Das ist besser, als alles auf einmal zu trinken."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You'll be about %lld ml short tonight. That's better than drinking it all at once."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta noche faltarán unos %lld ml. Es mejor que beberlo todo de golpe."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stasera mancheranno circa %lld ml. Meglio così che bere tutto in una volta."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今夜は約 %lld ml 足りませんが、一気に飲むよりは良い選択です。"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoje à noite faltarão cerca de %lld ml. É melhor do que beber tudo de uma vez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今晚大约会差 %lld 毫升，这比一口气喝完要好。"
+          }
+        }
+      }
+    },
     "Inclus dans Wello+ — 7 jours d'essai gratuit": {
       "extractionState": "manual",
       "localizations": {
@@ -7659,6 +7843,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wello+ 已包含 — 7 天免费试用"
+          }
+        }
+      }
+    },
+    "Inutile de forcer ce soir.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute Abend musst du nichts erzwingen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No need to push it tonight."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hace falta forzar esta noche."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non serve forzare stasera."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今夜は無理をしなくて大丈夫。"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não precisa forçar esta noite."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今晚不必勉强。"
           }
         }
       }
@@ -8313,6 +8543,52 @@
         }
       }
     },
+    "Le dernier de la journée": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das letzte für heute"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last one of the day"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El último del día"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'ultimo della giornata"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日の最後の一杯"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O último do dia"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天的最后一杯"
+          }
+        }
+      }
+    },
     "Le midi décroche — pense à boire au déjeuner.": {
       "localizations": {
         "de": {
@@ -8355,6 +8631,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "中午偏少——午餐时记得喝水。"
+          }
+        }
+      }
+    },
+    "Le plan suit ce que tu bois et s'arrête une heure avant ton coucher.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Plan richtet sich nach dem, was du trinkst, und endet eine Stunde vor dem Schlafengehen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plan follows what you drink and stops an hour before bedtime."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El plan se adapta a lo que bebes y termina una hora antes de acostarte."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il piano segue ciò che bevi e si ferma un'ora prima di andare a letto."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "飲んだ量に合わせて調整され、就寝の1時間前に終わります。"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O plano acompanha o que você bebe e termina uma hora antes de dormir."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计划会随你的饮水量调整，并在睡前一小时结束。"
           }
         }
       }
@@ -8447,6 +8769,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "记录 250 ml"
+          }
+        }
+      }
+    },
+    "Masque la suite de la journée": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blendet den Rest des Tages aus"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hides the rest of the day"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oculta el resto del día"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nasconde il resto della giornata"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日の残りの予定を隠す"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oculta o restante do dia"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏今天剩余的安排"
           }
         }
       }
@@ -9428,6 +9796,52 @@
         }
       }
     },
+    "On reprend, verre après verre.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiter geht's, Glas für Glas."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to it, one glass at a time."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retomamos, vaso a vaso."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si riparte, un bicchiere alla volta."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一杯ずつ、取り戻しましょう。"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vamos retomar, copo a copo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一杯一杯，慢慢补回来。"
+          }
+        }
+      }
+    },
     "Oublier les incidents enregistrés": {
       "extractionState": "manual",
       "localizations": {
@@ -10169,6 +10583,52 @@
         }
       }
     },
+    "Prochain verre à %@ : %lld ml": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächstes Glas um %@: %lld ml"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next glass at %@: %lld ml"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Próximo vaso a las %@: %lld ml"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prossimo bicchiere alle %@: %lld ml"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次の一杯は %@、%lld ml"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Próximo copo às %@: %lld ml"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一杯 %@：%lld 毫升"
+          }
+        }
+      }
+    },
     "Profil": {
       "extractionState": "manual",
       "localizations": {
@@ -10259,6 +10719,144 @@
           "stringUnit": {
             "state": "translated",
             "value": "生成一份技术报告（版本、权限、故障），你可在发送前查看。Wello %@。"
+          }
+        }
+      }
+    },
+    "Puis %lld autres jusqu'à %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danach noch %lld bis %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Then %lld more until %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luego %lld más hasta las %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poi altri %lld fino alle %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その後、%2$@ までにあと %1$lld 杯"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depois, mais %lld até as %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之后到 %2$@ 还有 %1$lld 杯"
+          }
+        }
+      }
+    },
+    "Puis on s'arrête là pour ce soir": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danach ist für heute Abend Schluss"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Then that's enough for tonight"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Y con eso basta por esta noche"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poi basta così per stasera"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今夜はそれで十分です"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depois, chega por esta noite"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "喝完今晚就到此为止"
+          }
+        }
+      }
+    },
+    "Puis un autre à %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danach noch eins um %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Then another at %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luego otro a las %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poi un altro alle %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その後、%@ にもう一杯"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depois, outro às %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之后 %@ 再喝一杯"
           }
         }
       }
@@ -12838,6 +13436,52 @@
         }
       }
     },
+    "Ton jour le plus bas : %@, %lld %% de l'objectif contre %lld %% en moyenne.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein schwächster Tag: %@, %lld %% des Ziels gegenüber %lld %% im Schnitt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your lowest day: %@, %lld%% of the goal versus %lld%% on average."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu día más bajo: %@, %lld %% del objetivo frente al %lld %% de media."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il tuo giorno più basso: %@, %lld%% dell'obiettivo contro il %lld%% in media."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最も少ない曜日は%@：目標の %lld%%（平均は %lld%%）。"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu dia mais baixo: %@, %lld%% da meta contra %lld%% em média."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你最低的一天是%@：达到目标的 %lld%%，平均为 %lld%%。"
+          }
+        }
+      }
+    },
     "Ton objectif du jour": {
       "localizations": {
         "en": {
@@ -13206,6 +13850,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "合计"
+          }
+        }
+      }
+    },
+    "Touche une barre pour voir le jour": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippe auf einen Balken, um den Tag zu sehen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a bar to see that day"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca una barra para ver el día"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocca una barra per vedere il giorno"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バーをタップするとその日を表示"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toque em uma barra para ver o dia"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点柱形查看当天"
           }
         }
       }

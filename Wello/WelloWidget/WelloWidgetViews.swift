@@ -57,23 +57,67 @@ private struct Ring: View {
     }
 }
 
-/// Petit widget (accueil) : anneau + valeurs. Affichage seul.
+/// Prochaine prise conseillée, ou rien quand il n'y a plus rien à conseiller.
+private struct ProchainePrise: View {
+    let entry: WelloEntry
+    var body: some View {
+        if let p = entry.prochaine {
+            Group {
+                if p.date.timeIntervalSince(entry.date) < 5 * 60 {
+                    Text("\(p.ml) ml maintenant")
+                } else {
+                    Text("\(p.ml) ml à \(p.date.formatted(.dateTime.hour().minute()))")
+                }
+            }
+            .font(.system(.caption, design: .rounded).weight(.semibold))
+            .foregroundStyle(WidgetTheme.texte)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+        }
+    }
+}
+
+/// Petit widget (accueil) : anneau, valeurs, prochaine prise et ajout du verre habituel.
 private struct SmallView: View {
     let entry: WelloEntry
     var body: some View {
         if entry.configuré {
-            VStack(spacing: 8) {
-                ZStack {
-                    Ring(fraction: entry.progress.fraction)
-                    Text(entry.progress.libelléPourcent)
-                        .font(.system(.title3, design: .rounded).weight(.bold))
-                        .foregroundStyle(WidgetTheme.texte)
+            let ml = entry.quickAdds.dropFirst().first ?? 250
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    ZStack {
+                        Ring(fraction: entry.progress.fraction, lineWidth: 8)
+                        Text(entry.progress.libelléPourcent)
+                            .font(.system(.footnote, design: .rounded).weight(.bold))
+                            .foregroundStyle(WidgetTheme.texte)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .padding(10)
+                    }
+                    Button(intent: AddWaterIntent(amountML: ml)) {
+                        VStack(spacing: 1) {
+                            Image(systemName: "plus").font(.system(size: 13, weight: .bold))
+                            Text(verbatim: "\(ml)")
+                                .font(.system(.footnote, design: .rounded).weight(.bold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(WidgetTheme.bouton, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Ajouter \(ml) millilitres")
                 }
-                Text(entry.progress.libelléValeurs)
-                    .font(.system(.caption, design: .rounded).weight(.semibold))
-                    .foregroundStyle(.secondary)
+                .frame(maxHeight: 66)
+                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.progress.libelléValeurs)
+                        .font(.system(.caption, design: .rounded).weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    ProchainePrise(entry: entry)
+                }
             }
-            .padding(4)
         } else {
             NonConfiguré()
         }
@@ -95,8 +139,11 @@ private struct MediumView: View {
                         .font(.system(.caption, design: .rounded).weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
-                ProgressView(value: entry.progress.fraction)
-                    .tint(WidgetTheme.accent)
+                VStack(alignment: .leading, spacing: 4) {
+                    ProgressView(value: entry.progress.fraction)
+                        .tint(WidgetTheme.accent)
+                    ProchainePrise(entry: entry)
+                }
                 HStack(spacing: 8) {
                     ForEach(entry.quickAdds, id: \.self) { ml in
                         Button(intent: AddWaterIntent(amountML: ml)) {

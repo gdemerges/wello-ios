@@ -175,4 +175,25 @@ struct HydrationStatsTests {
         #expect(parTranche[.soiree] == 500)
         #expect(parTranche[.nuit] == 0)
     }
+
+    /// `semaines` semaines où tous les jours sont à 90 %, sauf le samedi.
+    private func semaines(_ n: Int, samedi: Int) -> [DatedTotal] {
+        let cal = Calendar.current
+        let lundi = cal.date(from: DateComponents(year: 2026, month: 6, day: 1))!
+        return (0..<n * 7).map { i in
+            let d = cal.date(byAdding: .day, value: i, to: lundi)!
+            let samediOuPas = cal.component(.weekday, from: d) == 7
+            return DatedTotal(date: d, total: DailyTotal(consumedML: samediOuPas ? samedi : 1800, goalML: 2000))
+        }
+    }
+
+    @Test("jourFaible : repère le jour qui décroche, se tait dans le bruit ou sans recul")
+    func jourFaible() {
+        let f = HydrationStats.jourFaible(semaines(4, samedi: 1000))
+        #expect(f?.weekday == 7)
+        #expect(f?.taux == 0.5)
+        #expect(HydrationStats.jourFaible(semaines(4, samedi: 1700)) == nil)
+        #expect(HydrationStats.jourFaible(semaines(2, samedi: 1000)) == nil)
+        #expect(HydrationStats.jourFaible([]) == nil)
+    }
 }

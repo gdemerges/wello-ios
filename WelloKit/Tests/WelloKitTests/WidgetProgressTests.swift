@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import WelloKit
 
@@ -39,19 +40,22 @@ struct WidgetProgressTests {
         #expect(p.pourcent == 0)
     }
 
-    @Test("Libellés en français : litres et pourcent")
+    private func valeurs(_ consommé: Int, _ objectif: Int, _ langue: String) -> String {
+        WidgetProgress(consomméML: consommé, objectifML: objectif).libelléValeurs(locale: Locale(identifier: langue))
+    }
+
+    @Test("Libellés : litres au format de la langue, et pourcent")
     func libellés() {
         let p = WidgetProgress(consomméML: 1400, objectifML: 2300)
-        #expect(p.consomméLitres == "1,4")
-        #expect(p.objectifLitres == "2,3")
-        #expect(p.libelléValeurs == "1,4 / 2,3 L")
+        #expect(valeurs(1400, 2300, "fr_FR") == "1,4 / 2,3 L")
+        #expect(valeurs(1400, 2300, "en_US") == "1.4 / 2.3 L")
+        #expect(valeurs(1400, 2300, "ja_JP") == "1.4 / 2.3 L")
         #expect(p.libelléPourcent == "61 %")
     }
 
     @Test("Formatage litres : un chiffre après la virgule, arrondi")
     func formatLitres() {
-        #expect(WidgetProgress(consomméML: 500, objectifML: 2000).consomméLitres == "0,5")
-        #expect(WidgetProgress(consomméML: 2000, objectifML: 2000).objectifLitres == "2,0")
-        #expect(WidgetProgress(consomméML: 1950, objectifML: 2000).consomméLitres == "2,0")
+        #expect(valeurs(500, 2000, "fr_FR") == "0,5 / 2,0 L")
+        #expect(valeurs(1950, 2000, "fr_FR") == "2,0 / 2,0 L")
     }
 }

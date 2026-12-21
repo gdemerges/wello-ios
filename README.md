@@ -65,6 +65,24 @@ weekday, detected from the last 4 weeks of Health data), the home screen says so
 With Wello+ and reminders on, a local notification does too, half an hour after the usual wake-up
 time (planned up to 3 days ahead, silent on quiet days; toggle in Profile).
 
+## Day plan
+
+The home screen says when to drink next and how much, with the rest of the day behind a tap; the
+Home Screen widgets show the next drink. Free. Rules, in `WelloKit/PlanDuJour.swift`:
+
+- drinks are spread over the wake window learned for reminders, at least 45 min apart, the last one
+  an hour before bedtime;
+- 500 ml at most per drink; volumes are multiples of 50 ml, the remainder going to the last one;
+- in the evening, what no longer fits is **dropped, not caught up**: the app says not to force it.
+
+The app copies the wake window to the App Group (`WelloShared.fenêtre`) for the widget extension.
+
+## History and analytics
+
+Tapping a bar of the History chart shows that day's total and links to its details. Analytics names
+the weakest weekday (last 84 days) when it is at least 10 points below the average, with at least
+3 occurrences of each weekday compared (`HydrationStats.jourFaible`).
+
 ## Sweat test and workout plan
 
 Profile ▸ **Sweat test** (free): weigh yourself before and after a workout of at least 30 min.
@@ -162,7 +180,7 @@ adjustment, and build. The 4000 ml cap always applies.
 ## Architecture
 
 - `WelloKit/` — pure, testable logic (goal calculation, EFSA base by sex, export CSV,
-  reminders, streaks/milestones, insights, weekly summary, Watch state reconciliation,
+  reminders, day plan, streaks/milestones, insights, weekly summary, Watch state reconciliation,
   app themes).
 - `Wello/Wello/Models` — SwiftData models (`UserProfile`, `DailyGoal`, `HydrationLog`).
 - `Wello/Wello/Services` — HealthKit, weather, location, notifications, StoreKit
@@ -239,7 +257,7 @@ back to English.
 ## App Intents / Siri / Shortcuts
 
 `AddWaterIntent` (shared between the app and widget targets) logs an intake entry
-silently — no app launch — from the medium widget's quick-add buttons, the Control Widget
+silently — no app launch — from the Home Screen widgets' quick-add buttons, the Control Widget
 (Control Center / Lock Screen), and the Action Button. `WaterAppShortcuts` exposes a
 preset 250 ml shortcut to **Siri** and **Spotlight**, plus two with a chosen amount: a container
 ("add a bottle to Wello") or exact milliliters, asked by Siri (`AjoutsVocaux.swift`).
@@ -267,7 +285,8 @@ entry from the widget goes through `HydrationStore` (reminders, Health, Live Act
 
 ## Home Screen, Lock Screen & Control Center widgets
 
-Home Screen widgets (small: goal ring; medium: bar + quick-add buttons +150/+250/+500) and
+Home Screen widgets (small: goal ring, one quick-add button, next drink; medium: bar, next drink,
+quick-add buttons +150/+250/+500) and
 Lock Screen accessories (circular, rectangular, inline), sharing data with the app via the
 `group.Life.Wello` App Group (single SwiftData store, migrated from the local store on
 first launch). A Control Widget adds a one-tap button (250 ml by default, configurable) to Control Center and the

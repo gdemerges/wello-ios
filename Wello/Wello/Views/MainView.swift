@@ -58,8 +58,9 @@ struct MainView: View {
 
                         if objectif > 0 {
                             RythmeSection(goalML: objectif, consumedML: consommé,
-                                          fenêtre: store.étatRappels.fenêtre ?? .défaut)
-                                .padding(.horizontal, 28)
+                                          fenêtre: store.étatRappels.fenêtre ?? .défaut,
+                                          verreML: profils.first?.quickAdd2 ?? 250,
+                                          dernièrePrise: logsDuJour.first?.loggedAt)
                         }
                     }
                     .padding(.top, 8)
@@ -240,25 +241,38 @@ private struct RythmeSection: View {
     let goalML: Int
     let consumedML: Int
     let fenêtre: FenêtreÉveil
+    let verreML: Int
+    let dernièrePrise: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         TimelineView(.everyMinute) { timeline in
-            contenu(pace: HydrationPaceCalculator.evaluate(goalML: goalML, consumedML: consumedML,
-                                                           now: timeline.date, window: fenêtre))
+            // L'instant du `TimelineView` peut dater du début de la minute, avant la dernière prise.
+            let maintenant = max(timeline.date, .now)
+            let plan = PlanDuJour(objectifML: goalML, consomméML: consumedML, maintenant: maintenant,
+                                  fenêtre: fenêtre, verreML: verreML, dernièrePrise: dernièrePrise)
+            VStack(spacing: 18) {
+                contenu(pace: HydrationPaceCalculator.evaluate(goalML: goalML, consumedML: consumedML,
+                                                               now: maintenant, window: fenêtre),
+                        journéeFinie: plan.prises.isEmpty)
+                    .padding(.horizontal, 28)
+                PlanDuJourSection(plan: plan, maintenant: maintenant)
+                    .padding(.horizontal)
+            }
         }
     }
 
-    private func contenu(pace: HydrationPace) -> some View {
+    /// `journéeFinie` : plus aucune prise à conseiller avant le coucher.
+    private func contenu(pace: HydrationPace, journéeFinie: Bool) -> some View {
         VStack(spacing: 12) {
-            Text(phrase(pace.status))
+            Text(phrase(pace, journéeFinie: journéeFinie))
                 .font(.welloTitre3)
                 .foregroundStyle(pace.status == .done ? WelloTheme.success : WelloTheme.ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(spacing: 8) {
-                barre(pace: pace)
+                barre(pace: pace, teinte: journéeFinie ? WelloTheme.accent : teinte(pace.status))
                 // À l'objectif atteint, la phrase serif porte déjà le message : la barre pleine
                 // suffit comme clôture, pas de légende redondante.
                 if pace.status != .done {
@@ -277,8 +291,7 @@ private struct RythmeSection: View {
     }
 
     /// Barre nue : piste neutre, remplissage teinté (= bu), fin repère sombre (= attendu maintenant).
-    private func barre(pace: HydrationPace) -> some View {
-        let teinte = teinte(pace.status)
+    private func barre(pace: HydrationPace, teinte: Color) -> some View {
         let fractionMaintenant = goalML > 0
             ? min(1, max(0, Double(pace.expectedNowML) / Double(goalML))) : 0
         return GeometryReader { geo in
@@ -322,13 +335,18 @@ private struct RythmeSection: View {
     }
 
     /// La voix éditoriale : courte, aquatique, jamais culpabilisante.
-    private func phrase(_ status: HydrationPaceStatus) -> LocalizedStringKey {
-        switch status {
+    private func phrase(_ pace: HydrationPace, journéeFinie: Bool) -> LocalizedStringKey {
+        switch pace.status {
+        case .done:       "Objectif atteint"
+        // Trop tard pour rattraper : le dire, plutôt que de pousser à boire avant de dormir.
+        case _ where journéeFinie: "Inutile de forcer ce soir."
         case .notStarted: "La journée se lève."
         case .onTrack:    "Au fil de l'eau."
         case .ahead:      "Belle avance."
+        // « Un verre » seulement s'il suffit vraiment à revenir dans le rythme.
+        case .behind where pace.expectedNowML - consumedML > verreML + HydrationPaceCalculator.toleranceML:
+            "On reprend, verre après verre."
         case .behind:     "Un verre pour revenir à flot ?"
-        case .done:       "Objectif atteint"
         }
     }
 

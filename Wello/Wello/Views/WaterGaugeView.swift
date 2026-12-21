@@ -144,7 +144,7 @@ struct WaterGaugeView: View {
                     .font(.system(size: tailleNombre, weight: .bold, design: .rounded))
                     .foregroundStyle(fêteIntensité > 0.35 ? WelloTheme.accentTexte : WelloTheme.ink)  // teinte accent à l'objectif
                     .contentTransition(.numericText())
-                    .minimumScaleFactor(0.6)
+                    .minimumScaleFactor(0.35)   // « 1,060 » doit tenir dans la lentille en très grand texte
                     .lineLimit(1)
                 Text("/ \(objectifML) ml")
                     .font(.system(.callout, design: .rounded).weight(.medium))
@@ -152,7 +152,7 @@ struct WaterGaugeView: View {
                     .lineLimit(1)
                     .foregroundStyle(WelloTheme.inkSoft)
             }
-            .padding(24)
+            .padding(.horizontal, 16)
             .frame(width: 150, height: 150)
             // Disque translucide *solide* (pas de backdrop blur) : même contraste garanti sur
             // l'eau, sans re-flouter le fond animé à chaque image (coût GPU/batterie évité).

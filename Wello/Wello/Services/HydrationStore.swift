@@ -67,7 +67,14 @@ final class HydrationStore {
     /// État effectif des services, rafraîchi à chaque `refreshToday()`.
     private(set) var étatServices = ÉtatServices()
     /// Mode courant des rappels (lu par le Profil). Mis à jour à chaque replanification.
-    private(set) var étatRappels = ÉtatRappels()
+    private(set) var étatRappels = ÉtatRappels() {
+        didSet {
+            // Pas depuis un test ou une preview, qui ont leurs propres préférences.
+            guard défauts === UserDefaults.standard, étatRappels.fenêtre != oldValue.fenêtre else { return }
+            WelloShared.fenêtre = étatRappels.fenêtre ?? .défaut
+            rechargerWidgets()
+        }
+    }
     /// Fraîcheur des données affichée dans la carte de confiance de l'accueil.
     private(set) var étatSources = ÉtatSourcesHydratation()
     /// Vrai si l'utilisateur a coupé les rappels pour aujourd'hui (persisté : survit au relaunch

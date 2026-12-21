@@ -444,28 +444,43 @@ struct AnalyticsView: View {
     @ViewBuilder
     private func insightsCard(_ répartition: [(period: DayPeriod, ml: Int)]) -> some View {
         let insights = GénérateurInsights.analyser(répartition)
-        if !insights.isEmpty {
+        let jourFaible = self.jourFaible
+        if !insights.isEmpty || jourFaible != nil {
             CardContainer {
                 VStack(alignment: .leading, spacing: 12) {
                     titre("Ce qu'on observe")
-                    ForEach(insights) { insight in
-                        HStack(spacing: 12) {
-                            Image(systemName: iconeInsight(insight))
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(WelloTheme.accent)
-                                .frame(width: 34, height: 34)
-                                .background(WelloTheme.accent.opacity(0.15), in: Circle())
-                                .accessibilityHidden(true)
-                            Text(texteInsight(insight))
-                                .font(.welloProse)
-                                .foregroundStyle(WelloTheme.ink)
-                            Spacer(minLength: 0)
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
+                    if let jourFaible { ligneInsight("calendar", jourFaible) }
+                    ForEach(insights) { ligneInsight(iconeInsight($0), texteInsight($0)) }
                 }
             }
         }
+    }
+
+    private func ligneInsight(_ icon: String, _ texte: LocalizedStringKey) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(WelloTheme.accent)
+                .frame(width: 34, height: 34)
+                .background(WelloTheme.accent.opacity(0.15), in: Circle())
+                .accessibilityHidden(true)
+            Text(texte)
+                .font(.welloProse)
+                .foregroundStyle(WelloTheme.ink)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Jour de la semaine qui décroche, sur les 12 dernières semaines.
+    private var jourFaible: LocalizedStringKey? {
+        let cal = Calendar.current
+        let aujourdhui = cal.startOfDay(for: .now)
+        let borne = cal.date(byAdding: .day, value: -84, to: aujourdhui) ?? .distantPast
+        let jours = objectifs.filter { $0.date >= borne && $0.date < aujourdhui }.map(\.totalDaté)
+        guard let f = HydrationStats.jourFaible(jours) else { return nil }
+        let nom = cal.standaloneWeekdaySymbols[f.weekday - 1]
+        return "Ton jour le plus bas : \(nom), \(Int((f.taux * 100).rounded())) % de l'objectif contre \(Int((f.tauxGlobal * 100).rounded())) % en moyenne."
     }
 
     private func iconeInsight(_ insight: Insight) -> String {
