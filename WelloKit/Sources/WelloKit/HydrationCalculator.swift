@@ -46,8 +46,8 @@ public struct HydrationCalculator: Sendable {
         let base = inputs.sex == .homme ? Constantes.baseHommeML : Constantes.baseFemmeML
 
         // Réglage avancé : la sensibilité multiplie le bonus AVANT son plafond de sécurité.
-        let activité = min(Int((inputs.activeEnergyKcal * Constantes.mlParKcal * t.activityMultiplier).rounded()),
-                           Constantes.plafondActivité)
+        let activité = bonus(inputs.activeEnergyKcal * Constantes.mlParKcal * t.activityMultiplier,
+                             plafond: Constantes.plafondActivité)
 
         let météo = bonusMétéo(inputs.weather, multiplicateur: t.weatherMultiplier)
         let altitude = bonusAltitude(inputs.weather)
@@ -79,12 +79,19 @@ public struct HydrationCalculator: Sendable {
         )
     }
 
+    /// Bonus arrondi, entre 0 et son plafond. Borné **avant** la conversion en entier : une valeur
+    /// aberrante de Santé ou de la météo ferait sinon planter l'app.
+    private func bonus(_ ml: Double, plafond: Int) -> Int {
+        guard ml > 0 else { return 0 }   // écarte aussi NaN
+        return Int(min(ml, Double(plafond)).rounded())
+    }
+
     /// Bonus d'altitude : montée linéaire au-delà du seuil, plafonnée. 0 si altitude absente/en plaine.
     private func bonusAltitude(_ weather: WeatherSnapshot?) -> Int {
         guard let altitude = weather?.altitudeM else { return 0 }
         let excès = altitude - Constantes.seuilAltitudeM
         guard excès > 0 else { return 0 }
-        return min(Int((excès / 1000 * Constantes.mlParMilleMètres).rounded()), Constantes.plafondAltitude)
+        return bonus(excès / 1000 * Constantes.mlParMilleMètres, plafond: Constantes.plafondAltitude)
     }
 
     /// Ajustement de corpulence : fraction bornée de l'écart relatif de poids à la référence du sexe,
@@ -104,6 +111,6 @@ public struct HydrationCalculator: Sendable {
         // combine déjà chaleur + humidité + vent (cf. WeatherSnapshot).
         let excès = w.apparentTemperatureC - Constantes.seuilConfortRessentiC
         guard excès > 0 else { return 0 }
-        return min(Int((excès * Constantes.mlParDegréRessenti * multiplicateur).rounded()), Constantes.plafondMétéo)
+        return bonus(excès * Constantes.mlParDegréRessenti * multiplicateur, plafond: Constantes.plafondMétéo)
     }
 }

@@ -5,9 +5,12 @@ public struct SéancePassée: Sendable, Equatable {
     public let début: Date
     public let kcal: Double
     public let minutes: Int
+    /// Au-delà, l'énergie vient d'une saisie erronée dans Santé (un ultra-trail en brûle ~15 000).
+    static let kcalMax = 20_000.0
+
     public init(début: Date, kcal: Double, minutes: Int = 0) {
         self.début = début
-        self.kcal = kcal
+        self.kcal = kcal > 0 ? min(kcal, Self.kcalMax) : 0
         self.minutes = minutes
     }
 }

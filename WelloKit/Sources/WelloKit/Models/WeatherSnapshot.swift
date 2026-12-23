@@ -9,6 +9,9 @@ public struct WeatherSnapshot: Sendable, Equatable {
     /// En altitude, les besoins hydriques augmentent (pertes respiratoires accrues + diurèse).
     public let altitudeM: Double?
 
+    /// Ressenti possible sur Terre (°C). Une réponse hors bornes est une erreur du service météo.
+    public static let ressentiPlausibleC = -90.0...70.0
+
     public init(apparentTemperatureC: Double, altitudeM: Double? = nil) {
         self.apparentTemperatureC = apparentTemperatureC
         self.altitudeM = altitudeM

@@ -16,15 +16,11 @@ enum HydrationExporter {
     }
 
     /// CSV résumé (une ligne par jour avec objectif, plus récent d'abord).
-    static func summaryFile(logs: [HydrationLog], goals: [DailyGoal]) throws -> URL {
-        let cal = Calendar.current
-        var conso: [Date: Int] = [:]
-        for log in logs {
-            conso[cal.startOfDay(for: log.loggedAt), default: 0] += log.effectiveML
-        }
+    /// Même consommé que l'historique : réagrégé par minuit local, il tombait à 0 après un voyage.
+    static func summaryFile(goals: [DailyGoal]) throws -> URL {
         let days = goals.sorted { $0.date > $1.date }.map {
             ExportDaySummary(day: $0.date,
-                             consumedML: clampedDayTotal(conso[$0.date] ?? 0),
+                             consumedML: $0.consumedML,
                              goalML: $0.totalML)
         }
         return try écrire(HydrationExport.summaryCSV(days), nom: "Wello-jours-\(jourFichier()).csv")
@@ -34,7 +30,7 @@ enum HydrationExporter {
     private static func écrire(_ csv: String, nom: String) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(nom)
         let bom = Data([0xEF, 0xBB, 0xBF])
-        try (bom + Data(csv.utf8)).write(to: url, options: .atomic)
+        try (bom + Data(csv.utf8)).write(to: url, options: [.atomic, .completeFileProtection])
         return url
     }
 
@@ -50,7 +46,8 @@ enum HydrationExporter {
         }
     }
 
-    private static func jourFichier() -> String {
+    /// Jour local (et non UTC) : après minuit, le fichier porterait la date de la veille.
+    static func jourFichier() -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"

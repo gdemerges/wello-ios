@@ -172,7 +172,7 @@ final class HealthKitService: HealthKitServicing, @unchecked Sendable {
             }
             store.execute(q)
         }
-        let cible = échantillons.first { Int($0.quantity.doubleValue(for: .literUnit(with: .milli)).rounded()) == ml }
+        let cible = échantillons.first { $0.quantity.doubleValue(for: .literUnit(with: .milli)).rounded() == Double(ml) }
         if let cible { try? await store.delete(cible) }
     }
 
@@ -187,11 +187,10 @@ final class HealthKitService: HealthKitServicing, @unchecked Sendable {
     func prisesEauExternes(depuis date: Date) async -> [PriseEauExterne] {
         guard HKHealthStore.isHealthDataAvailable() else { return [] }
         let eau = await échantillonsExternes(type: waterType, depuis: date)
-            .map { PriseEauExterne(id: $0.uuid,
-                                   ml: Int($0.quantity.doubleValue(for: .literUnit(with: .milli)).rounded()),
-                                   date: $0.startDate,
-                                   drink: .water,
-                                   coefficient: 1.0) }
+            .compactMap { sample -> PriseEauExterne? in
+                guard let ml = volumeImporté(sample.quantity.doubleValue(for: .literUnit(with: .milli))) else { return nil }
+                return PriseEauExterne(id: sample.uuid, ml: ml, date: sample.startDate, drink: .water, coefficient: 1.0)
+            }
 
         // Santé expose l'alcool comme un nombre de boissons, pas un volume. On convertit
         // chaque boisson en 150 ml indicatifs pour alimenter l'historique et les stats Wello,
@@ -199,9 +198,9 @@ final class HealthKitService: HealthKitServicing, @unchecked Sendable {
         let alcool = await échantillonsExternes(type: alcoholType, depuis: date)
             .compactMap { sample -> PriseEauExterne? in
                 let verres = sample.quantity.doubleValue(for: .count())
-                guard verres > 0 else { return nil }
+                guard let ml = volumeImporté(verres * 150) else { return nil }
                 return PriseEauExterne(id: sample.uuid,
-                                       ml: Int((verres * 150).rounded()),
+                                       ml: ml,
                                        date: sample.startDate,
                                        drink: .alcohol,
                                        coefficient: DrinkType.alcohol.defaultCoefficient)

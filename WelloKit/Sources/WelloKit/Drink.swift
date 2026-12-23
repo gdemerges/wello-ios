@@ -53,6 +53,17 @@ public enum DrinkType: String, Sendable, CaseIterable {
     }
 }
 
+/// Volume plausible (ml) d'une prise venue de l'extérieur : app Santé, fichier de sauvegarde.
+public let volumePlausibleML: ClosedRange<Int> = 1...10_000
+
+/// Volume (ml) lu dans Santé, ou `nil` s'il est aberrant. Une autre app peut y écrire n'importe quel
+/// nombre : converti sans contrôle, il ferait planter Wello à chaque lancement.
+public func volumeImporté(_ ml: Double) -> Int? {
+    let arrondi = ml.rounded()
+    guard arrondi >= Double(volumePlausibleML.lowerBound), arrondi <= Double(volumePlausibleML.upperBound) else { return nil }
+    return Int(arrondi)
+}
+
 /// Bornes d'un coefficient d'hydratation éditable.
 public let coefficientRange: ClosedRange<Double> = -1.0...1.5
 

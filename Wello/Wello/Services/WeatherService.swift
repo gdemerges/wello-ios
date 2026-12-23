@@ -8,7 +8,8 @@ struct WeatherService: WeatherServicing {
     /// calcul — sur un réseau dégradé, mieux vaut abandonner vite (objectif sans bonus météo,
     /// déjà géré) que suspendre le rafraîchissement de longues secondes.
     private static let session: URLSession = {
-        let config = URLSessionConfiguration.default
+        // Éphémère : l'adresse contient la position, le cache HTTP la garderait sur le disque.
+        let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 10
         config.timeoutIntervalForResource = 15
         config.waitsForConnectivity = false   // hors ligne = échec immédiat, pas d'attente du réseau
@@ -38,8 +39,9 @@ struct WeatherService: WeatherServicing {
                 return nil
             }
             let dto = try JSONDecoder().decode(OpenMeteoDTO.self, from: data)
-            guard let ressentieMax = dto.daily.apparent_temperature_max.first else {
-                WelloLog.météo.error("réponse Open-Meteo sans température → bonus météo à 0")
+            guard let ressentieMax = dto.daily.apparent_temperature_max.first,
+                  WeatherSnapshot.ressentiPlausibleC.contains(ressentieMax) else {
+                WelloLog.météo.error("réponse Open-Meteo sans température valable → bonus météo à 0")
                 return nil
             }
             // `elevation` (m) est renvoyé par défaut par Open-Meteo : alimente le bonus altitude.
@@ -71,6 +73,10 @@ struct WeatherService: WeatherServicing {
                 return nil
             }
             let dto = try JSONDecoder().decode(OpenMeteoDTO.self, from: data)
+            guard dto.daily.apparent_temperature_max.allSatisfy(WeatherSnapshot.ressentiPlausibleC.contains) else {
+                WelloLog.météo.error("prévision Open-Meteo aberrante, ignorée")
+                return nil
+            }
             // Le jour courant (index 0) est déjà couvert par le bonus météo du jour → on ne garde
             // que J+1…J+3, datés localement plutôt que par parsing des dates Open-Meteo.
             let cal = Calendar.current

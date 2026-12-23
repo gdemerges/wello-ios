@@ -79,6 +79,22 @@ private func date(_ jour: Int, _ h: Int, _ m: Int = 0) -> Date {
     }
 }
 
+/// Santé et la météo peuvent renvoyer n'importe quel nombre : aucun ne doit faire planter l'app.
+@Suite struct ValeursExternesTests {
+    @Test(arguments: [1e300, .infinity, .nan, -1e300])
+    func objectifToujoursCalculable(_ v: Double) {
+        let b = HydrationCalculator().calculate(CalculatorInputs(
+            sex: .homme, activeEnergyKcal: v, weather: WeatherSnapshot(apparentTemperatureC: v, altitudeM: v)))
+        #expect((2000...4000).contains(b.totalML))
+        #expect((0...SéancePassée.kcalMax).contains(SéancePassée(début: .now, kcal: v).kcal))
+    }
+
+    @Test func volumesImportés() {
+        #expect(volumeImporté(249.6) == 250)
+        for v in [0, -250, 0.2, 10_001, 1e300, .infinity, .nan] { #expect(volumeImporté(v) == nil) }
+    }
+}
+
 @Suite struct SauvegardeTests {
     private let now = date(20, 12)
     private func profil() -> Sauvegarde.Profil {
@@ -112,6 +128,14 @@ private func date(_ jour: Int, _ h: Int, _ m: Int = 0) -> Date {
         #expect(relue.profil?.ajustement == CalculatorTuning.adjustmentLimit)
         #expect(relue.profil?.montantsRapides == [150, 250, 500])
         #expect(relue.profil?.poidsKg == 150)
+    }
+
+    @Test func provenanceInconnueRamenéeÀLApp() throws {
+        let prises = ["=1+1", "watch"].map {
+            Sauvegarde.Prise(ml: 250, date: now, source: $0, boisson: "water", coefficient: 1)
+        }
+        let relue = try Sauvegarde.décoder(try sauvegarde(prises).encoder(), maintenant: now)
+        #expect(relue.prises.map(\.source) == ["app", "watch"])
     }
 
     @Test func refuseUnFichierÉtrangerOuPlusRécent() {

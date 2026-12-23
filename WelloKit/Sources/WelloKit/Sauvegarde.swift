@@ -37,8 +37,18 @@ public struct Sauvegarde: Codable, Sendable, Equatable {
             return "p:\(Int64((date.timeIntervalSince1970 * 1000).rounded())):\(ml):\(boisson)"
         }
 
+        static let sources: Set<String> = ["app", "watch", "healthkit", "widget"]
+
+        /// Provenance ramenée à celles que Wello connaît : du texte libre se retrouverait dans l'export
+        /// CSV, où un tableur exécute ce qui commence par « = ».
+        var normalisée: Prise {
+            var p = self
+            if !Self.sources.contains(source) { p.source = "app" }
+            return p
+        }
+
         func estValide(maintenant: Date) -> Bool {
-            (1...10_000).contains(ml) && coefficientRange.contains(coefficient)
+            volumePlausibleML.contains(ml) && coefficientRange.contains(coefficient)
                 && date.timeIntervalSince1970 > 0 && date <= maintenant.addingTimeInterval(86_400)
         }
     }
@@ -159,7 +169,7 @@ public struct Sauvegarde: Codable, Sendable, Equatable {
         else { throw Erreur.illisible }
         guard entête.version <= versionCourante else { throw Erreur.tropRécente }
         guard var s = try? d.decode(Sauvegarde.self, from: data) else { throw Erreur.illisible }
-        s.prises = s.prises.filter { $0.estValide(maintenant: maintenant) }
+        s.prises = s.prises.filter { $0.estValide(maintenant: maintenant) }.map(\.normalisée)
         s.jours = s.jours.filter { $0.estValide(maintenant: maintenant) }
         s.coefficients = s.coefficients.filter { DrinkType(rawValue: $0.key) != nil && coefficientRange.contains($0.value) }
         s.profil = s.profil?.borné()

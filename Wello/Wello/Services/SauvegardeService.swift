@@ -15,8 +15,8 @@ enum SauvegardeService {
     /// fois partagé.
     static func créer(dans ctx: ModelContext, coefficients: [String: Double],
                       transpiration: [MesureTranspiration] = []) throws -> URL {
-        let jour = Date.now.formatted(.iso8601.year().month().day())
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Wello-sauvegarde-\(jour).json")
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Wello-sauvegarde-\(HydrationExporter.jourFichier()).json")
         try contenu(de: ctx, coefficients: coefficients, transpiration: transpiration).encoder()
             .write(to: url, options: [.atomic, .completeFileProtection])
         return url

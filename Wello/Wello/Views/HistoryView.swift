@@ -62,7 +62,7 @@ struct HistoryView: View {
         let logs = (try? modelContext.fetch(FetchDescriptor<HydrationLog>())) ?? []
         do {
             let prises = try HydrationExporter.detailFile(logs: logs)
-            let jours = try HydrationExporter.summaryFile(logs: logs, goals: objectifs)
+            let jours = try HydrationExporter.summaryFile(goals: objectifs)
             partage = SharePayload(urls: [prises, jours])
         } catch {
             WelloLog.données.error("Export CSV échoué : \(error.localizedDescription, privacy: .public)")
