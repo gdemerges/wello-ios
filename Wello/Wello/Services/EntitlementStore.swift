@@ -36,7 +36,7 @@ final class EntitlementStore {
             guard let self else { return }
             let stream = self.store.observerTransactions()
             for await nouveau in stream {
-                self.appliquer(nouveau)
+                await self.confirmer(nouveau)
             }
         }
     }
@@ -46,7 +46,12 @@ final class EntitlementStore {
     /// On ne rétrograde jamais sur un simple scan vide (hors ligne, 1er lancement) : seulement si
     /// les transactions connues prouvent que le droit est révolu (`ValiditéDroit`).
     func réévaluer() async {
-        if await store.statutActuel() == .plus {
+        await confirmer(store.statutActuel())
+    }
+
+    /// Règle unique de changement de palier, quelle que soit l'origine du scan.
+    private func confirmer(_ scan: EntitlementStatus) async {
+        if scan == .plus {
             appliquer(.plus)
         } else if status == .plus,
                   ValiditéDroit.estRévolu(await store.transactionsConnues(), maintenant: .now) {
@@ -66,9 +71,9 @@ final class EntitlementStore {
         return résultat
     }
 
-    /// Restaure les achats et met à jour le statut.
+    /// Restaure les achats et met à jour le statut. Hors ligne, un scan vide ne verrouille pas.
     func restaurer() async {
-        appliquer(await store.restaurer())
+        await confirmer(store.restaurer())
     }
 
     private func appliquer(_ nouveau: EntitlementStatus) {
