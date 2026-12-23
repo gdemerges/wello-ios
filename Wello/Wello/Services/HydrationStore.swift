@@ -1022,6 +1022,23 @@ final class HydrationStore {
         return bilan
     }
 
+    /// Reprend ce qui a été saisi sur la base de repli en mémoire (`Assemblage`). Le profil n'est repris
+    /// que si celui-ci n'est pas renseigné ; les objectifs, provisoires, sont recalculés.
+    func reprendre(depuis repli: ModelContext) {
+        do {
+            var s = try SauvegardeService.contenu(de: repli, coefficients: [:])
+            s.jours = []
+            if profilCourant().sexe != nil || s.profil?.sexe == nil { s.profil = nil }
+            guard !s.prises.isEmpty || s.profil != nil else { return }
+            try modelContext.save()   // point de retour du `rollback`
+            _ = try SauvegardeService.fusionner(s, dans: modelContext, profil: profilCourant())
+        } catch {
+            modelContext.rollback()
+            WelloLog.données.error("reprise de la base de repli échouée : \(error.localizedDescription, privacy: .public)")
+        }
+        propagerChangement()
+    }
+
     /// Recharge toutes les timelines de widget : à appeler après tout changement du consommé
     /// ou de l'objectif du jour.
     private func rechargerWidgets() {

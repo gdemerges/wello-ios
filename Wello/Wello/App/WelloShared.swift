@@ -51,24 +51,24 @@ enum WelloShared {
     /// conteneurs sur le même fichier se marcheraient dessus. Seule une ouverture **réussie** est
     /// retenue : un repli en mémoire est retenté à l'accès suivant (appareil déverrouillé entre-temps).
     static var partagé: ModelContainer {
+        // Dernier recours : en mémoire (l'app reste utilisable, la base n'est pas touchée).
+        persistant ?? enMémoire()
+    }
+
+    /// Le conteneur du process s'il a pu être ouvert, sinon `nil` (une écriture serait perdue).
+    static var persistant: ModelContainer? {
         verrou.lock()
         defer { verrou.unlock() }
-        if let ouvert { return ouvert }
-        if let persistant = ouvrirPersistant() {
-            ouvert = persistant
-            return persistant
-        }
-        // Dernier recours : en mémoire (l'app reste utilisable, la base n'est pas touchée).
-        return try! conteneur(ModelConfiguration(isStoredInMemoryOnly: true))
+        if ouvert == nil { ouvert = ouvrirPersistant() }
+        return ouvert
+    }
+
+    static func enMémoire() -> ModelContainer {
+        try! conteneur(ModelConfiguration(isStoredInMemoryOnly: true))
     }
 
     /// Faux si la base n'a pas pu être ouverte : une écriture serait perdue avec le process.
-    static var estPersistant: Bool {
-        _ = partagé
-        verrou.lock()
-        defer { verrou.unlock() }
-        return ouvert != nil
-    }
+    static var estPersistant: Bool { persistant != nil }
 
     /// Ouvre le store partagé, après migration éventuelle du store local. `nil` sans App Group
     /// (canvas de preview Xcode) ou si la base est momentanément inaccessible.

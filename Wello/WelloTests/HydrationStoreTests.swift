@@ -695,6 +695,38 @@ struct HydrationStoreTests {
         #expect(e.status == .plus)
     }
 
+    // MARK: Démarrage avant déverrouillage
+
+    /// Base illisible au lancement, puis ouverte : l'app doit la retrouver, avec ce qui a été saisi
+    /// entre-temps, sans attendre d'être relancée.
+    @Test func baseOuverteAprèsLeLancement() throws {
+        let vraie = contexteVierge().container
+        vraie.mainContext.insert(UserProfile())
+        try vraie.mainContext.fetch(FetchDescriptor<UserProfile>()).first?.sexe = .femme
+        vraie.mainContext.insert(HydrationLog(amountML: 400))
+        try vraie.mainContext.save()
+
+        var déverrouillé = false
+        let a = Assemblage(ouvrirBase: { déverrouillé ? vraie : nil })
+        let repli = a.services.store
+        #expect(!a.persistant && repli.consomméAujourdhui == 0)
+        repli.profilCourant().sexe = .homme
+        a.services.container.mainContext.insert(HydrationLog(amountML: 250))
+        a.rouvrirSiNécessaire()
+        #expect(a.services.store === repli)                          // toujours verrouillé : rien ne bouge
+
+        déverrouillé = true
+        a.rouvrirSiNécessaire()
+        #expect(a.persistant && a.services.container === vraie)
+        #expect(a.services.store.consomméAujourdhui == 650)
+        #expect(a.services.store.profilCourant().sexe == .femme)     // le vrai profil l'emporte
+        #expect(logs(ModelContext(vraie)).count == 2)
+
+        let remonté = a.services.store
+        a.rouvrirSiNécessaire()
+        #expect(a.services.store === remonté)
+    }
+
     // MARK: Base partagée
 
     @Test func seuleUneCorruptionProuvéeÉcarteLaBase() throws {

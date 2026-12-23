@@ -58,6 +58,10 @@ refreshes the widget, Watch, and Live Activity without the app being open. The w
 doesn't query GPS (weather is read from cache): outside the foreground, a location fix is
 slow and the wake-up must be acknowledged quickly.
 
+**Launched before first unlock** (after a reboot): the database is unreadable, so the app starts on an
+empty in-memory store. `Assemblage` rebuilds every service on the real one as soon as it opens, and
+carries over anything logged meanwhile. The Watch and widgets are not connected until then.
+
 ## Morning briefing
 
 When the day will need more water than a quiet one (heat, or a workout you usually do on that
