@@ -84,7 +84,9 @@ public struct ÉtatHydratationWatch: Sendable, Equatable {
     public mutating func appliquer(_ s: WatchSyncSnapshot) {
         snapshot = s
         let acquittés = Set(s.acquittés)
-        prisesLocales.removeAll { acquittés.contains($0.id) }
+        let supprimées = Set(s.supprimées)
+        prisesLocales.removeAll { acquittés.contains($0.id) || supprimées.contains($0.id) }
+        annulables.removeAll { supprimées.contains($0.id) }
         annulées.removeAll { !Calendar.current.isDateInToday($0.loggedAt) }
     }
 

@@ -5,13 +5,13 @@ import Foundation
 @Suite("ÉtatHydratationWatch")
 struct WatchHydrationStateTests {
 
-    private func snapshot(objectif: Int = 2300, consommé: Int = 1000, acquittés: [UUID] = [],
+    private func snapshot(objectif: Int = 2300, consommé: Int = 1000, acquittés: [UUID] = [], supprimées: [UUID] = [],
                           sexe: String? = "homme", le date: Date = .now) -> WatchSyncSnapshot {
         WatchSyncSnapshot(
             objectifML: objectif, consomméML: consommé, quickAdds: [150, 250, 500], configuré: sexe != nil,
             sexeRaw: sexe, etatPhysioRaw: nil, renalBonusML: 0,
             activitySensitivity: 1.0, weatherSensitivity: 1.0, manualAdjustmentML: 0,
-            acquittés: acquittés, générémLe: date)
+            acquittés: acquittés, générémLe: date, supprimées: supprimées)
     }
 
     @Test("Sans snapshot : non configuré, consommé 0, objectif 0")
@@ -121,6 +121,18 @@ struct WatchHydrationStateTests {
         é.appliquer(snapshot(consommé: 500))
         #expect(é.consomméML == 500)
         #expect(é.prisesEnAttente.count == 1)
+        #expect(!é.peutAnnuler)
+    }
+
+    @Test("Prise supprimée sur l'iPhone avant acquittement : oubliée, sans rien retrancher")
+    func suppriméeSurLIPhone() {
+        var é = ÉtatHydratationWatch()
+        let p = PriseWatch(amountML: 250)
+        é.appliquer(snapshot(consommé: 1000))
+        é.ajouterPrise(p)
+        é.appliquer(snapshot(consommé: 1000, supprimées: [p.id]))
+        #expect(é.consomméML == 1000)
+        #expect(é.prisesEnAttente.isEmpty)      // plus renvoyée à chaque ouverture
         #expect(!é.peutAnnuler)
     }
 

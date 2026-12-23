@@ -52,7 +52,7 @@ struct WatchMainView: View {
                     .frame(height: 92)
 
                     HStack(spacing: 6) {
-                        ForEach(store.quickAdds, id: \.self) { ml in
+                        ForEach(Array(store.quickAdds.enumerated()), id: \.offset) { _, ml in
                             Button { store.ajouter(ml: ml) } label: {
                                 Text("+\(ml)")
                                     .font(.system(.footnote, design: .rounded).weight(.bold))

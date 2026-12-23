@@ -6,8 +6,8 @@ import WelloKit
 /// Pont WatchConnectivity côté Watch : reçoit le mirroir d'état (`applicationContext`) et envoie
 /// les prises (`transferUserInfo`, file à livraison garantie même iPhone injoignable).
 ///
-/// `@unchecked Sendable` : `WCSession` est thread-safe ; l'unique état mutable (`onSnapshot`) est
-/// fixé une fois au démarrage.
+/// `@unchecked Sendable` : `WCSession` est thread-safe ; l'état mutable (`onSnapshot`,
+/// `onActivation`) est fixé une fois au démarrage, avant `activer()`.
 final class WatchConnectivityClient: NSObject, @unchecked Sendable {
     /// Journal dédié : Console.app (catégorie `watch-sync-watch`) pour suivre l'envoi des prises
     /// et la réception des snapshots au runtime.
@@ -16,11 +16,18 @@ final class WatchConnectivityClient: NSObject, @unchecked Sendable {
     /// Branché par le `WatchStore` : appelé à chaque snapshot reçu de l'iPhone.
     var onSnapshot: (@Sendable (WatchSyncSnapshot) -> Void)?
 
+    /// Appelé une fois la session active : un envoi antérieur a été perdu.
+    var onActivation: (@Sendable () -> Void)?
+
     private let session: WCSession?
 
     override init() {
         session = WCSession.isSupported() ? .default : nil
         super.init()
+    }
+
+    /// À appeler une fois les rappels branchés, sinon le mirroir déjà déposé par l'iPhone est perdu.
+    func activer() {
         session?.delegate = self
         session?.activate()
     }
@@ -30,7 +37,7 @@ final class WatchConnectivityClient: NSObject, @unchecked Sendable {
     /// fiable même en simulateur). La déduplication par `watchUUID` côté iPhone rend la double
     /// livraison inoffensive.
     func envoyer(_ prise: PriseWatch) {
-        envoyer(prise.dictionnaire(), journal: "prise \(prise.amountML)ml id=\(prise.id.uuidString)")
+        envoyer(prise.dictionnaire(), journal: "prise id=\(prise.id.uuidString)")
     }
 
     /// Prévient l'iPhone qu'une prise déjà envoyée est annulée (mêmes canaux).
@@ -63,9 +70,10 @@ extension WatchConnectivityClient: WCSessionDelegate {
         // Au démarrage, l'iPhone a peut-être déjà déposé un applicationContext : le consommer.
         let ctx = session.receivedApplicationContext
         if let snap = WatchSyncSnapshot(dictionnaire: ctx) {
-            Self.log.notice("snapshot initial appliqué (objectif=\(snap.objectifML) consommé=\(snap.consomméML))")
+            Self.log.notice("snapshot initial appliqué")
             onSnapshot?(snap)
         }
+        if state == .activated { onActivation?() }
     }
 
     func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
@@ -73,7 +81,7 @@ extension WatchConnectivityClient: WCSessionDelegate {
             Self.log.error("applicationContext reçu illisible")
             return
         }
-        Self.log.notice("snapshot reçu (objectif=\(snap.objectifML) consommé=\(snap.consomméML) acquittés=\(snap.acquittés.count))")
+        Self.log.notice("snapshot reçu (acquittés=\(snap.acquittés.count))")
         onSnapshot?(snap)
     }
 }

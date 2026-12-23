@@ -61,7 +61,7 @@ struct WatchSyncTests {
             sexeRaw: "homme", etatPhysioRaw: nil, renalBonusML: 0,
             activitySensitivity: 1.0, weatherSensitivity: 1.0, manualAdjustmentML: 0,
             acquittés: [UUID(), UUID()], générémLe: Date(timeIntervalSince1970: 1_700_000_000),
-            bodyWeightKg: 82, themeRaw: "menthe")
+            bodyWeightKg: 82, themeRaw: "menthe", supprimées: [UUID()])
         let décodé = WatchSyncSnapshot(dictionnaire: s.dictionnaire())
         #expect(décodé == s)
     }

@@ -24,6 +24,10 @@ final class WatchStore {
         connectivity.onSnapshot = { [weak self] snap in
             Task { @MainActor in self?.appliquer(snap) }
         }
+        connectivity.onActivation = { [weak self] in
+            Task { @MainActor in self?.renvoyerEnAttente() }
+        }
+        connectivity.activer()
     }
 
     var configuré: Bool { état.configuré }
@@ -37,10 +41,14 @@ final class WatchStore {
     /// Renvoie aussi les prises encore non acquittées (débloque celles coincées par une file
     /// `transferUserInfo` lente) ; la dédup `watchUUID` côté iPhone rend ce renvoi inoffensif.
     func démarrer() async {
-        for prise in état.prisesEnAttente { connectivity.envoyer(prise) }
+        renvoyerEnAttente()
         await healthKit.requestAuthorization()
         état.mettreÀJourÉnergie(await healthKit.énergieActiveDuJour())
         publierComplication()   // l'objectif a pu monter via l'énergie active locale
+    }
+
+    private func renvoyerEnAttente() {
+        for prise in état.prisesEnAttente { connectivity.envoyer(prise) }
     }
 
     /// Ajoute une prise : affichage optimiste + envoi à l'iPhone + persistance.

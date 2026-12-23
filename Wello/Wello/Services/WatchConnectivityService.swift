@@ -8,7 +8,7 @@ import WelloKit
 /// `onPriseDistante`. Dégrade silencieusement si aucune Watch n'est jumelée/supportée.
 ///
 /// `@unchecked Sendable` : `WCSession` est thread-safe ; l'état mutable (les rappels `on…`)
-/// est fixé une fois au démarrage.
+/// est fixé une fois au démarrage, avant `activer()`.
 final class WatchConnectivityService: NSObject, WatchSyncing, @unchecked Sendable {
     /// Journal dédié : `log stream --predicate 'subsystem == "Life.Wello"'` (ou Console.app,
     /// catégorie `watch-sync-phone`) pour diagnostiquer la sync Watch→iPhone au runtime.
@@ -27,6 +27,11 @@ final class WatchConnectivityService: NSObject, WatchSyncing, @unchecked Sendabl
     override init() {
         session = WCSession.isSupported() ? .default : nil
         super.init()
+    }
+
+    /// À appeler une fois les rappels `on…` branchés : la session livre aussitôt les prises en
+    /// attente, qui seraient perdues s'il n'y avait encore personne pour les recevoir.
+    func activer() {
         session?.delegate = self
         session?.activate()
     }
@@ -60,7 +65,7 @@ extension WatchConnectivityService: WCSessionDelegate {
             Self.log.error("userInfo reçu illisible")
             return
         }
-        Self.log.notice("prise reçue (userInfo) \(prise.amountML)ml id=\(prise.id.uuidString, privacy: .public)")
+        Self.log.notice("prise reçue (userInfo) id=\(prise.id.uuidString, privacy: .public)")
         onPriseDistante?(prise)
     }
 
@@ -71,7 +76,7 @@ extension WatchConnectivityService: WCSessionDelegate {
             Self.log.error("message reçu illisible")
             return
         }
-        Self.log.notice("prise reçue (message) \(prise.amountML)ml id=\(prise.id.uuidString, privacy: .public)")
+        Self.log.notice("prise reçue (message) id=\(prise.id.uuidString, privacy: .public)")
         onPriseDistante?(prise)
     }
 

@@ -75,12 +75,15 @@ public struct WatchSyncSnapshot: Sendable, Equatable, Codable {
     public let bodyWeightKg: Double?
     /// Thème de couleur de l'app (`AppTheme`) ; `nil` venant d'une version antérieure.
     public let themeRaw: String?
+    /// Prises du poignet supprimées, que l'iPhone ne compte pas : la montre doit les oublier. Séparées
+    /// des `acquittés`, qu'elle suppose incluses dans `consomméML`. Vide venant d'une version antérieure.
+    public let supprimées: [UUID]
 
     public init(objectifML: Int, consomméML: Int, quickAdds: [Int], configuré: Bool,
                 sexeRaw: String?, etatPhysioRaw: String?, renalBonusML: Int,
                 activitySensitivity: Double, weatherSensitivity: Double, manualAdjustmentML: Int,
                 acquittés: [UUID], générémLe: Date,
-                bodyWeightKg: Double? = nil, themeRaw: String? = nil) {
+                bodyWeightKg: Double? = nil, themeRaw: String? = nil, supprimées: [UUID] = []) {
         self.objectifML = objectifML
         self.consomméML = consomméML
         self.quickAdds = quickAdds
@@ -95,6 +98,7 @@ public struct WatchSyncSnapshot: Sendable, Equatable, Codable {
         self.générémLe = générémLe
         self.bodyWeightKg = bodyWeightKg
         self.themeRaw = themeRaw
+        self.supprimées = supprimées
     }
 
     /// Dictionnaire plist-safe pour `WCSession`. Les optionnels absents sont simplement omis.
@@ -115,6 +119,7 @@ public struct WatchSyncSnapshot: Sendable, Equatable, Codable {
         if let etatPhysioRaw { d["etatPhysioRaw"] = etatPhysioRaw }
         if let bodyWeightKg { d["bodyWeightKg"] = bodyWeightKg }
         if let themeRaw { d["themeRaw"] = themeRaw }
+        if !supprimées.isEmpty { d["supprimées"] = supprimées.map(\.uuidString) }
         return d
     }
 
@@ -136,6 +141,7 @@ public struct WatchSyncSnapshot: Sendable, Equatable, Codable {
             weatherSensitivity: weatherSensitivity, manualAdjustmentML: manualAdjustmentML,
             acquittés: acquittésRaw.compactMap(UUID.init(uuidString:)),
             générémLe: Date(timeIntervalSince1970: ts),
-            bodyWeightKg: d["bodyWeightKg"] as? Double, themeRaw: d["themeRaw"] as? String)
+            bodyWeightKg: d["bodyWeightKg"] as? Double, themeRaw: d["themeRaw"] as? String,
+            supprimées: (d["supprimées"] as? [String] ?? []).compactMap(UUID.init(uuidString:)))
     }
 }

@@ -44,6 +44,7 @@ struct WelloApp: App {
         watchSync.onActivation = { [store] in
             Task { @MainActor in store.pousserSnapshotWatch() }
         }
+        watchSync.activer()
         // Widget, Siri et Centre de contrôle : leurs intents s'exécutent dans ce process, réveillé
         // sans interface, et passent par le store.
         PriseExterne.relais = { [store] ml in try await store.enregistrerPriseExterne(ml: ml) }
