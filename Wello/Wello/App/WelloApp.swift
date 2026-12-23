@@ -47,7 +47,11 @@ struct WelloApp: App {
         watchSync.activer()
         // Widget, Siri et Centre de contrôle : leurs intents s'exécutent dans ce process, réveillé
         // sans interface, et passent par le store.
-        PriseExterne.relais = { [store] ml in try await store.enregistrerPriseExterne(ml: ml) }
+        // Pas si l'app tourne sur la base de repli en mémoire : la prise serait annoncée, puis perdue
+        // avec le process. `PriseExterne` écrit alors lui-même dans la vraie base, dès qu'elle s'ouvre.
+        if container === WelloShared.partagé {
+            PriseExterne.relais = { [store] ml in try await store.enregistrerPriseExterne(ml: ml) }
+        }
         // Observation Santé branchée dès l'init : réveillée en arrière-plan, l'app n'affiche aucune
         // scène, et un `.task` de vue ne s'exécuterait jamais. Au tout premier lancement, c'est
         // `refreshToday` qui la démarre, une fois l'autorisation demandée.

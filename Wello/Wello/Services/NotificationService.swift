@@ -132,7 +132,7 @@ final class NotificationService: NotificationServicing, @unchecked Sendable {
     }
 
     func programmerBriefings(_ briefings: [BriefingProgrammé]) async {
-        let ids = (0..<HydrationStore.joursBriefing).map { "wello.briefing.\($0)" }
+        let ids = (0...HydrationStore.joursBriefing).map { "wello.briefing.\($0)" }
         center.removePendingNotificationRequests(withIdentifiers: ids)
         for (id, briefing) in zip(ids, briefings) {
             let contenu = UNMutableNotificationContent()

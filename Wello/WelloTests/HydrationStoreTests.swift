@@ -35,12 +35,14 @@ struct HydrationStoreTests {
                        healthKit: HealthKitServicing = MockHealthKitService(),
                        weather: WeatherServicing = MockWeatherService(),
                        notifications: NotificationServicing = MockNotificationService(),
+                       watchSync: WatchSyncing = MockWatchSync(),
+                       défauts: UserDefaults? = nil,
                        adaptatif: Bool = false) -> HydrationStore {
         HydrationStore(modelContext: ctx, healthKit: healthKit, weather: weather,
                        location: MockLocationService(), notifications: notifications,
-                       watchSync: MockWatchSync(),
+                       watchSync: watchSync,
                        // Suite jetable : les caches (météo…) ne fuient pas d'un test à l'autre.
-                       défauts: UserDefaults(suiteName: "tests.\(UUID().uuidString)")!,
+                       défauts: défauts ?? UserDefaults(suiteName: "tests.\(UUID().uuidString)")!,
                        rappelsAdaptatifsDébloqués: { adaptatif })
     }
 
@@ -480,7 +482,8 @@ struct HydrationStoreTests {
             let s = store(ctx, healthKit: HKEspion(), notifications: notifs, adaptatif: adaptatif)
             s.profilCourant().sexe = .homme
             await s.refreshToday(force: true)
-            #expect(notifs.briefings.count == attendus)
+            // Celui d'aujourd'hui s'y ajoute si les tests tournent avant l'heure du réveil.
+            #expect(notifs.briefings.filter { !Calendar.current.isDateInToday($0.date) }.count == attendus)
             #expect(s.briefing?.chaleurC == 33)
             if adaptatif {
                 s.briefingActivé = false
@@ -489,6 +492,17 @@ struct HydrationStoreTests {
                 #expect(notifs.briefings.isEmpty)
             }
         }
+    }
+
+    @Test func matinsÀVenirAvantEtAprèsLeRéveil() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Paris")!
+        func matins(_ h: Int) -> [Int] {
+            let d = cal.date(from: DateComponents(year: 2026, month: 12, day: 10, hour: h))!
+            return HydrationStore.matinsÀVenir(minute: 450, maintenant: d, calendar: cal).map { cal.component(.day, from: $0) }
+        }
+        #expect(matins(2) == [10, 11, 12, 13])       // réveil de nuit : le matin même est gardé
+        #expect(matins(9) == [11, 12, 13])
     }
 
     // MARK: Sauvegarde
@@ -586,6 +600,74 @@ struct HydrationStoreTests {
         #expect(s.buDepuis(pesée) == 200)                       // volume réel, sans coefficient
     }
 
+    // MARK: Persistance immédiate
+
+    /// Réveillée en arrière-plan, l'app peut être suspendue juste après : ce qui n'est pas déjà
+    /// sauvegardé est perdu, et les widgets relisent l'ancien total.
+    @Test func unePriseEstSauvegardéeAussitôt() async {
+        let ctx = contexteVierge()
+        let hk = HKEspion()
+        let s = store(ctx, healthKit: hk)
+        s.profilCourant().sexe = .homme
+        await s.log(ml: 250)
+        await s.enregistrerPriseDistante(PriseWatch(amountML: 500))
+        #expect(!ctx.hasChanges)
+        let relues = logs(ModelContext(ctx.container))
+        #expect(relues.map(\.amountML).sorted() == [250, 500])
+        #expect(relues.allSatisfy { $0.healthSampleUUID != nil })     // sinon réécrites en double
+    }
+
+    @Test func effacerVideAussiCeQuiNÉtaitPasSauvegardé() async {
+        let ctx = contexteVierge()
+        let s = storeBaseSeule(ctx, sexe: .homme)
+        await s.refreshToday(force: true)
+        ctx.insert(HydrationLog(amountML: 700))                      // pas encore sauvegardée
+        await s.effacerHistorique(dansSantéAussi: false)
+        #expect(logs(ctx).isEmpty)
+        #expect(logs(ModelContext(ctx.container)).isEmpty)
+        #expect(s.consomméAujourdhui == 0)
+    }
+
+    /// Un échantillon commencé la veille et fini aujourd'hui est rendu à chaque lecture du jour.
+    @Test func importÀChevalSurMinuitUneSeuleFois() async {
+        let ctx = contexteVierge()
+        let hier = jourPassé(ctx)
+        let minuit = Calendar.current.startOfDay(for: .now)
+        let hk = HKExternes(externes: [PriseEauExterne(id: UUID(), ml: 300, date: minuit.addingTimeInterval(-60))])
+        let s = store(ctx, healthKit: hk)
+        s.profilCourant().sexe = .homme
+        await s.refreshToday(force: true)
+        await s.refreshToday(force: true)
+        #expect(logs(ctx).count == 1)
+        #expect(goal(ctx, hier)?.consumedML == 300)
+        #expect(s.consomméAujourdhui == 0)
+    }
+
+    /// Relancée en arrière-plan, l'app n'a ni GPS ni prévision : elle ne doit pas effacer les
+    /// annonces de chaleur programmées la veille.
+    @Test func réveilEnArrièrePlanGardeLesBriefings() async {
+        let ctx = contexteVierge()
+        let d = UserDefaults(suiteName: "tests.\(UUID().uuidString)")!
+        let premier = store(ctx, healthKit: HKEspion(), défauts: d, adaptatif: true)
+        premier.profilCourant().sexe = .homme
+        await premier.refreshToday(force: true)
+
+        let notifs = NotifsEspion()
+        let relancé = store(ctx, healthKit: HKEspion(), notifications: notifs, défauts: d, adaptatif: true)
+        await relancé.refreshToday(force: true, enArrièrePlan: true)
+        #expect(notifs.briefings.filter { !Calendar.current.isDateInToday($0.date) }.count == 2)
+    }
+
+    /// Minuit d'un autre fuseau : l'export doit donner le même total que l'historique.
+    @Test func exportLitLeConsomméDuJour() throws {
+        let jour = Calendar.current.startOfDay(for: .now).addingTimeInterval(-6 * 3600)
+        let goal = DailyGoal(date: jour, baseML: 2000, activityBonusML: 0, weatherBonusML: 0,
+                             totalML: 2000, consumedML: 1800)
+        let url = try HydrationExporter.summaryFile(goals: [goal])
+        defer { HydrationExporter.nettoyer() }
+        #expect(try String(contentsOf: url, encoding: .utf8).contains(",1800,2000,"))
+    }
+
     // MARK: Droit Wello+
 
     private func entitlements(_ transactions: [ValiditéDroit.Transaction]) async -> EntitlementStatus {
@@ -602,6 +684,15 @@ struct HydrationStoreTests {
         #expect(expiré == .free)
         let scanVide = await entitlements([])
         #expect(scanVide == .plus)                                   // on ne verrouille pas
+    }
+
+    /// Restaurer ses achats hors ligne ne doit pas verrouiller un client qui paie.
+    @Test func restaurerHorsLigneNeVerrouillePas() async {
+        UserDefaults.standard.set("plus", forKey: "wello.premium.status")
+        defer { UserDefaults.standard.removeObject(forKey: "wello.premium.status") }
+        let e = EntitlementStore(store: MockStoreService(statut: .free, transactions: []))
+        await e.restaurer()
+        #expect(e.status == .plus)
     }
 
     // MARK: Base partagée
@@ -638,6 +729,32 @@ struct HydrationStoreTests {
         let s = storeBaseSeule(ctx, sexe: .homme)
         await s.refreshToday(force: true)
         #expect(s.sérieCourante == 2)
+    }
+
+    private final class WatchEspion: WatchSyncing, @unchecked Sendable {
+        var poussés: [WatchSyncSnapshot] = []
+        func pousser(_ snapshot: WatchSyncSnapshot) { poussés.append(snapshot) }
+    }
+
+    /// Supprimée ou effacée sur l'iPhone, une prise que la montre renvoie ne revient pas, et la montre
+    /// apprend qu'elle doit l'oublier.
+    @Test func priseSuppriméeRenvoyéeParLaMontre() async {
+        let ctx = contexteVierge()
+        let montre = WatchEspion()
+        let s = store(ctx, watchSync: montre)
+        s.profilCourant().sexe = .homme
+        let supprimée = PriseWatch(amountML: 250), effacée = PriseWatch(amountML: 500)
+        await s.enregistrerPriseDistante(supprimée)
+        await s.annulerDernièrePrise()
+        await s.enregistrerPriseDistante(effacée)
+        await s.effacerHistorique(dansSantéAussi: false)
+        for prise in [supprimée, effacée] {
+            montre.poussés = []
+            await s.enregistrerPriseDistante(prise)
+            #expect(montre.poussés.last?.supprimées.contains(prise.id) == true)
+            #expect(montre.poussés.last?.acquittés.contains(prise.id) == false)
+        }
+        #expect(logs(ctx).isEmpty)
     }
 
     @Test func annulationAuPoignetDansLesDeuxOrdres() async {

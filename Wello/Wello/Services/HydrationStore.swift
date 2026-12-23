@@ -2,6 +2,7 @@ import Foundation
 import SwiftData
 import WelloKit
 import WidgetKit
+import OSLog
 
 /// Signaux « effectifs » des services, pour le diagnostic affiché au Profil :
 /// non pas le statut d'autorisation brut (HealthKit masque le statut de lecture),
@@ -106,8 +107,15 @@ final class HydrationStore {
     /// Dernière position connue, en mémoire seulement : la prévision la réutilise au lieu de
     /// relancer un relevé GPS juste après celui de la météo du jour.
     private var dernièresCoordonnées: (latitude: Double, longitude: Double)?
-    /// Cache mémoire seul (la fraîcheur de 3 jours n'a pas besoin de survivre au relaunch).
-    private var prévisionCache: (jours: [PrévisionJour], capturéeÀ: Date)?
+    /// Persisté : relancée en arrière-plan (sans GPS), l'app reprogrammait les matins sans prévision et
+    /// effaçait les annonces de chaleur.
+    private var prévisionCache: (jours: [PrévisionJour], capturéeÀ: Date)? {
+        didSet {
+            défauts.set(prévisionCache?.capturéeÀ, forKey: Clés.prévisionDate)
+            défauts.set(prévisionCache?.jours.map { [$0.date.timeIntervalSince1970, $0.apparentTemperatureC] },
+                        forKey: Clés.prévisionJours)
+        }
+    }
     /// Fenêtre de validité de la prévision : plus large que la météo du jour (les tendances à
     /// 3 jours changent lentement), pour épargner un appel réseau à chaque ouverture des Analyses.
     private static let fenêtrePrévision: TimeInterval = 3 * 3600
@@ -141,6 +149,9 @@ final class HydrationStore {
         static let météoRessentie = "wello.meteo.ressentieC"
         static let météoAltitude = "wello.meteo.altitudeM"
         static let météoDate = "wello.meteo.capturéeA"
+        /// Prévision J+1…J+3 : date du relevé, puis couples [epoch du jour, ressenti °C].
+        static let prévisionDate = "wello.prevision.capturéeA"
+        static let prévisionJours = "wello.prevision.jours"
         /// UUIDs d'imports externes supprimés (→ epoch), pour ne pas les réimporter le jour même.
         static let pierresTombales = "wello.import.pierresTombales"
         /// UUIDs de prises Watch supprimées (→ epoch), au cas où la montre les renverrait.
@@ -159,7 +170,7 @@ final class HydrationStore {
         /// Les caches de suivi écrits hors SwiftData — hors achats et préférences d'affichage,
         /// qui ne sont pas des données de suivi. Effacés par les deux gestes du Profil
         /// (`onboardingFait` ne l'est que par la remise à zéro complète).
-        static let donnéesDeSuivi = [météoRessentie, météoAltitude, météoDate,
+        static let donnéesDeSuivi = [météoRessentie, météoAltitude, météoDate, prévisionDate, prévisionJours,
                                      pierresTombales, rappelsCoupésDate, dernierPostSéance]
     }
 
@@ -212,6 +223,12 @@ final class HydrationStore {
         self.liveActivity = LiveActivityManager(défauts: défauts)
         self.transpiration = TranspirationStore(défauts: défauts)
         self.rappelsCoupésAujourdhui = Self.rappelsCoupésEncoreValide(défauts)
+        if let capturée = défauts.object(forKey: Clés.prévisionDate) as? Date,
+           let jours = défauts.array(forKey: Clés.prévisionJours) as? [[Double]] {
+            self.prévisionCache = (jours.filter { $0.count == 2 }.map {
+                PrévisionJour(date: Date(timeIntervalSince1970: $0[0]), apparentTemperatureC: $0[1])
+            }, capturée)
+        }
         backfillConsomméSiNécessaire()
         self.consomméAujourdhui = consommé(du: .now)
     }
@@ -508,6 +525,17 @@ final class HydrationStore {
                                       météo: météo, séance: séance)
     }
 
+    /// Matins encore à venir, celui d'aujourd'hui compris : programmer efface les précédents, un réveil
+    /// de l'app entre minuit et l'aube supprimait donc le briefing du matin même.
+    nonisolated static func matinsÀVenir(minute: Int, maintenant: Date, calendar cal: Calendar = .current) -> [Date] {
+        (0...joursBriefing).compactMap { j in
+            guard let jour = cal.date(byAdding: .day, value: j, to: cal.startOfDay(for: maintenant)),
+                  let heure = cal.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: jour),
+                  heure > maintenant else { return nil }
+            return heure
+        }
+    }
+
     /// Programme les prochains matins, une demi-heure après le réveil habituel. Un jour sans chaleur
     /// ni séance reste silencieux. Ne relit rien de Santé ni de la météo.
     private func programmerBriefings() async {
@@ -518,13 +546,15 @@ final class HydrationStore {
         let cal = Calendar.current
         let aujourdhui = cal.startOfDay(for: .now)
         let minute = (étatRappels.fenêtre ?? .défaut).réveilMin + 30
-        let briefings = (1...Self.joursBriefing).compactMap { j -> BriefingProgrammé? in
-            guard let jour = cal.date(byAdding: .day, value: j, to: aujourdhui),
-                  let heure = cal.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: jour)
-            else { return nil }
-            let météo = prévisionCache?.jours.first { cal.isDate($0.date, inSameDayAs: jour) }
+        let briefings = Self.matinsÀVenir(minute: minute, maintenant: .now).compactMap { heure -> BriefingProgrammé? in
+            let ceJour = cal.isDate(heure, inSameDayAs: aujourdhui)
+            if ceJour, rappelsCoupésAujourdhui { return nil }
+            let prévue = prévisionCache?.jours.first { cal.isDate($0.date, inSameDayAs: heure) }
                 .map { WeatherSnapshot(apparentTemperatureC: $0.apparentTemperatureC) }
-            guard let b = préparerBriefing(météo: météo, séance: séanceProbable(jour)), b.estUtile(à: minute)
+            let météo = ceJour ? météoCachéeValide(fenêtre: nil)?.snapshot ?? prévue : prévue
+            // Séance déjà faite aujourd'hui : elle n'est plus à annoncer.
+            let séance = ceJour && (dernièreÉnergie ?? 0) > 0 ? nil : séanceProbable(heure)
+            guard let b = préparerBriefing(météo: météo, séance: séance), b.estUtile(à: minute)
             else { return nil }
             return BriefingProgrammé(date: heure, corps: b.phrase)
         }
@@ -534,7 +564,9 @@ final class HydrationStore {
     /// Rafraîchit `prévisionMétéo` (J+1…J+3), pour les Analyses et le briefing du matin. Best-effort
     /// et silencieuse : une localisation/réseau indisponible laisse simplement la carte masquée.
     func rafraîchirPrévisionMétéo() async {
-        if let cache = prévisionCache, Date.now.timeIntervalSince(cache.capturéeÀ) < Self.fenêtrePrévision {
+        // Du jour même : relevée avant minuit, son « demain » serait aujourd'hui.
+        if let cache = prévisionCache, Calendar.current.isDateInToday(cache.capturéeÀ),
+           Date.now.timeIntervalSince(cache.capturéeÀ) < Self.fenêtrePrévision {
             prévisionMétéo = cache.jours
             return
         }
@@ -612,10 +644,11 @@ final class HydrationStore {
         let externes = await healthKit.prisesEauExternes(depuis: début)
         guard !externes.isEmpty else { return 0 }
 
-        // Borné au jour : les externes récupérés le sont déjà (`depuis: début`), inutile de charger
-        // tout l'historique importé à chaque refresh.
+        // Borné à la plus ancienne prise lue, inutile de charger tout l'historique importé. Pas à
+        // minuit : Santé rend aussi un échantillon commencé la veille, réimporté sinon à chaque fois.
+        let borne = externes.map(\.date).min().map { min($0, début) } ?? début
         let descripteur = FetchDescriptor<HydrationLog>(
-            predicate: #Predicate { $0.healthKitUUID != nil && $0.loggedAt >= début }
+            predicate: #Predicate { $0.healthKitUUID != nil && $0.loggedAt >= borne }
         )
         let déjàImportés = Set((try? modelContext.fetch(descripteur))?.compactMap(\.healthKitUUID) ?? [])
         let pierres = pierresTombales   // imports supprimés à ne pas ressusciter
@@ -627,6 +660,8 @@ final class HydrationStore {
                                              drinkType: prise.drink.rawValue,
                                              coefficient: prise.coefficient))
             ajoutés += 1
+            // `propagerChangement` ne resynchronise qu'aujourd'hui.
+            if prise.date < début { écrireConsommé(consommé(du: prise.date), dans: prise.date) }
         }
         return ajoutés
     }
@@ -707,8 +742,7 @@ final class HydrationStore {
     func enregistrerPriseExterne(ml: Int) async throws -> Int {
         // La source « widget » fait réessayer l'écriture dans Santé si l'appareil est verrouillé.
         await log(ml: ml, source: "widget")
-        try modelContext.save()
-        rechargerWidgets()   // relus avant la sauvegarde, ils afficheraient encore l'ancien total
+        try modelContext.save()   // échec signalé à Siri ou au widget plutôt que passé sous silence
         return consomméAujourdhui
     }
 
@@ -749,6 +783,7 @@ final class HydrationStore {
             await healthKit.supprimerEau(uuid: uuid, ml: ml, date: date)
         } else {
             prise.healthSampleUUID = uuid
+            sauvegarder()   // perdu, l'échantillon serait écrit une 2ᵉ fois et ne pourrait plus être retiré
         }
     }
 
@@ -924,9 +959,17 @@ final class HydrationStore {
         let externesDuJour = await healthKit.prisesEauExternes(
             depuis: Calendar.current.startOfDay(for: .now))
 
+        // Une prise du poignet que la montre croit encore en attente ne doit pas revenir.
+        let limite = Date.now.addingTimeInterval(-PriseWatch.retardLivraisonMax)
+        let duPoignet = FetchDescriptor<HydrationLog>(predicate: #Predicate { $0.loggedAt >= limite && $0.watchUUID != nil })
+        for id in ((try? modelContext.fetch(duPoignet)) ?? []).compactMap(\.watchUUID) { marquerSupprimée(id) }
+
+        // Sauvegardé d'abord : l'effacement en bloc ne voit que ce qui est déjà dans la base.
+        sauvegarder()
         try? modelContext.delete(model: HydrationLog.self)
         try? modelContext.delete(model: DailyGoal.self)
         if profilCompris { try? modelContext.delete(model: UserProfile.self) }
+        sauvegarder()
 
         let defaults = défauts
         for clé in Clés.donnéesDeSuivi { defaults.removeObject(forKey: clé) }
@@ -1001,9 +1044,21 @@ final class HydrationStore {
             écrireConsommé(consommé(du: jour), dans: jour)
         }
         rafraîchirSérie()
+        sauvegarder()        // avant les widgets, qui relisent la base
         rechargerWidgets()
         pousserSnapshotWatch()
         rafraîchirLiveActivité()
+    }
+
+    /// N'attend pas la sauvegarde automatique : réveillée par une notification, la montre ou Santé, l'app
+    /// peut être suspendue avant elle, et la prise serait perdue.
+    private func sauvegarder() {
+        guard modelContext.hasChanges else { return }
+        do {
+            try modelContext.save()
+        } catch {
+            WelloLog.données.error("sauvegarde de la base échouée : \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     /// Répercute un changement de thème hors de l'app (widgets, montre, Live Activity).
@@ -1065,7 +1120,8 @@ final class HydrationStore {
             acquittés: acquittés,
             générémLe: .now,
             bodyWeightKg: profil.poidsPourCalcul,
-            themeRaw: WelloTheme.current.rawValue)
+            themeRaw: WelloTheme.current.rawValue,
+            supprimées: Array(prisesWatchSupprimées))
     }
 
     /// Pousse l'état courant vers la Watch (après toute mutation, et à l'activation de la session :
@@ -1090,7 +1146,10 @@ final class HydrationStore {
             return
         }
         // Supprimée entre-temps (poignet ou iPhone) : la double livraison ne doit pas la ressusciter.
-        guard !prisesWatchSupprimées.contains(id) else { return }
+        guard !prisesWatchSupprimées.contains(id) else {
+            pousserSnapshotWatch()   // la montre l'ignore encore : sans cela, elle la renverrait sans fin
+            return
+        }
         let entrée = HydrationLog(amountML: prise.amountML, loggedAt: prise.loggedAt, source: "watch",
                                   drinkType: "water", coefficient: 1.0, watchUUID: id)
         modelContext.insert(entrée)

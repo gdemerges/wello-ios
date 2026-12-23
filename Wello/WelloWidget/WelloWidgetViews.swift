@@ -145,7 +145,7 @@ private struct MediumView: View {
                     ProchainePrise(entry: entry)
                 }
                 HStack(spacing: 8) {
-                    ForEach(entry.quickAdds, id: \.self) { ml in
+                    ForEach(Array(entry.quickAdds.enumerated()), id: \.offset) { _, ml in
                         Button(intent: AddWaterIntent(amountML: ml)) {
                             Text("+\(ml)")
                                 .font(.system(.subheadline, design: .rounded).weight(.bold))
