@@ -15,6 +15,7 @@
 import Testing
 import Foundation
 import SwiftData
+import UIKit
 import WelloKit
 @testable import Wello
 
@@ -407,13 +408,14 @@ struct HydrationStoreTests {
 
     private final class NotifsEspion: NotificationServicing, @unchecked Sendable {
         var muets: [Bool] = []
+        var fenêtres: [FenêtreÉveil] = []
         var consommés: [Int] = []
         var briefings: [BriefingProgrammé] = []
         var postSéance = 0
         func requestAuthorization() async -> Bool { true }
         func autorisationAccordée() async -> Bool { true }
-        func planifierRappels(objectifML: Int, consomméML: Int, muetAujourdhui: Bool) async {
-            muets.append(muetAujourdhui); consommés.append(consomméML)
+        func planifierRappels(objectifML: Int, consomméML: Int, muetAujourdhui: Bool, fenêtre: FenêtreÉveil) async {
+            muets.append(muetAujourdhui); fenêtres.append(fenêtre); consommés.append(consomméML)
         }
         func planifierRappelsAdaptatifs(auxHeures heures: [Date], minutesSuivantes: [Int], objectifML: Int,
                                         consomméML: Int, fenêtre: FenêtreÉveil) async {}
@@ -530,6 +532,90 @@ struct HydrationStoreTests {
 
         #expect(try await b.restaurer(s) == .init(prises: 0, jours: 0))
         #expect(logs(cible).count == 3)
+    }
+
+    // MARK: Journée d'éveil, habitudes, point du jour, raccourcis
+
+    @Test func journéeRégléeSuivieConservéeEtEffacée() async throws {
+        let ctx = contexteVierge()
+        let d = UserDefaults(suiteName: "tests.\(UUID().uuidString)")!
+        let notifs = NotifsEspion()
+        let s = store(ctx, notifications: notifs, défauts: d)
+        s.profilCourant().sexe = .homme
+        await s.refreshToday(force: true)
+        #expect(s.fenêtre == .défaut)
+
+        let tard = FenêtreÉveil(réveilMin: 9 * 60, coucherMin: 23 * 60 + 30)
+        s.réglerJournée(tard)
+        #expect(s.fenêtre == tard)
+        await s.refreshToday(force: true)
+        #expect(notifs.fenêtres.last == tard)
+        #expect(store(ctx, défauts: d).fenêtre == tard)            // relancée
+
+        let fichier = try SauvegardeService.contenu(de: ctx, coefficients: [:], journée: s.journéeRéglée).encoder()
+        await s.effacerHistorique(dansSantéAussi: false)
+        #expect(s.fenêtre == tard)
+        await s.effacerToutesLesDonnées(dansSantéAussi: false)
+        #expect(s.fenêtre == .défaut)
+        _ = try await s.restaurer(try Sauvegarde.décoder(fichier))
+        #expect(s.fenêtre == tard)
+        // Fichier sans horaires (version antérieure, Android) : le réglage en place reste.
+        let sans = try SauvegardeService.contenu(de: ctx, coefficients: [:]).encoder()
+        _ = try await s.restaurer(try Sauvegarde.décoder(sans))
+        #expect(s.fenêtre == tard)
+    }
+
+    /// Le réglage prime sur la fenêtre apprise, et le retirer sans rappels actifs ne la laisse pas en place.
+    @Test func journéeRégléePrimeSurLApprentissage() async {
+        let ctx = contexteVierge()
+        for j in 1...10 {
+            for h in [8, 13, 19] {
+                let jour = Calendar.current.date(byAdding: .day, value: -j, to: Calendar.current.startOfDay(for: .now))!
+                ctx.insert(HydrationLog(amountML: 250, loggedAt: jour.addingTimeInterval(Double(h) * 3600)))
+            }
+        }
+        let s = store(ctx, adaptatif: true)
+        s.profilCourant().sexe = .homme
+        await s.refreshToday(force: true)
+        let apprise = s.fenêtre
+        #expect(s.étatRappels.mode == .adaptatif)
+        let réglée = FenêtreÉveil(réveilMin: 10 * 60, coucherMin: 23 * 60)
+        s.réglerJournée(réglée)
+        await s.refreshToday(force: true)
+        #expect(s.fenêtre == réglée && réglée != apprise)
+        s.profilCourant().remindersEnabled = false
+        s.réglerJournée(nil)
+        #expect(s.fenêtre == .défaut)
+    }
+
+    @Test func boissonsHabituellesSansLesImports() async {
+        let ctx = contexteVierge()
+        for j in 1...4 {
+            let date = Date.now.addingTimeInterval(-86_400 * Double(j))
+            ctx.insert(HydrationLog(amountML: 120, loggedAt: date, drinkType: "coffee", coefficient: 0.8))
+            ctx.insert(HydrationLog(amountML: 330, loggedAt: date))
+            ctx.insert(HydrationLog(amountML: 237, loggedAt: date, source: "healthkit", healthKitUUID: UUID()))
+        }
+        let s = store(ctx)
+        #expect(s.boissonsHabituelles(eauSeule: true) == [.init(boisson: .water, ml: 330)])
+        #expect(s.boissonsHabituelles(eauSeule: false) == [.init(boisson: .water, ml: 330), .init(boisson: .coffee, ml: 120)])
+    }
+
+    @Test func pointDuJourPourSiri() async {
+        let ctx = contexteVierge()
+        let s = storeBaseSeule(ctx, sexe: .homme)
+        s.profilCourant().sexe = nil
+        #expect(s.pointDuJour() == nil)
+        s.profilCourant().sexe = .homme
+        #expect(s.pointDuJour()?.objectifML == 2000)               // sans attendre Santé ni la météo
+        await s.log(ml: 2000)
+        #expect(s.pointDuJour() == PointDuJour(consomméML: 2000, objectifML: 2000, prochaine: nil, pourMaintenant: false))
+    }
+
+    @Test func raccourcisDeLIcône() {
+        let éléments = RaccourcisIcône.éléments(montants: [500, 250, 500])
+        #expect(éléments.compactMap(RaccourcisIcône.montant) == [500, 250])
+        #expect(RaccourcisIcône.montant(UIApplicationShortcutItem(type: "autre", localizedTitle: "")) == nil)
     }
 
     // MARK: Transpiration
