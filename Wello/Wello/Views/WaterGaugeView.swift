@@ -1,43 +1,6 @@
 import Combine
 import SwiftUI
 
-/// Vague sinusoïdale remplissant la forme selon `progress` (0…1). `phase` (piloté image par
-/// image par un `TimelineView`) décale la crête ; `frequency` = nombre de crêtes sur la largeur
-/// (permet de superposer deux ondes décorrélées).
-///
-/// Seul `progress` est *animable* (montée « ressort » du niveau) : `phase` est recalculé à
-/// chaque image et ne doit donc pas s'interpoler, sinon les deux mouvements se marchent dessus.
-struct WaterWave: Shape {
-    var progress: Double
-    var phase: Double
-    var amplitude: Double = 7
-    var frequency: Double = 1
-
-    // `progress` (montée du niveau) ET `amplitude` (gonflement de célébration) sont animables ;
-    // `phase` reste hors animation — recalculée à chaque image, elle ne doit pas s'interpoler.
-    var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(progress, amplitude) }
-        set { progress = newValue.first; amplitude = newValue.second }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let niveau = rect.height * (1 - progress)
-        path.move(to: CGPoint(x: 0, y: niveau))
-        var x: CGFloat = 0
-        while x <= rect.width {
-            let relatif = Double(x / max(rect.width, 1))
-            let y = niveau + amplitude * sin(relatif * 2 * .pi * frequency + phase)
-            path.addLine(to: CGPoint(x: x, y: y))
-            x += 2
-        }
-        path.addLine(to: CGPoint(x: rect.width, y: rect.height))
-        path.addLine(to: CGPoint(x: 0, y: rect.height))
-        path.closeSubpath()
-        return path
-    }
-}
-
 /// Jauge circulaire « verre d'eau » : le niveau monte avec la progression. Deux vagues
 /// superposées + ligne de surface (ménisque) donnent le mouvement d'un liquide ; un rim
 /// éclairé en haut simule le verre, et une lentille givrée au centre garantit la lisibilité
@@ -45,8 +8,8 @@ struct WaterWave: Shape {
 struct WaterGaugeView: View {
     let consomméML: Int
     let objectifML: Int
-    /// Anime la vague seulement quand la jauge est réellement visible (onglet actif) →
-    /// pas de rendu par frame gaspillé sur les onglets en arrière-plan (TabView les garde vivants).
+    /// Anime la vague seulement quand la jauge est réellement visible (onglet actif) : TabView garde
+    /// vivants les onglets en arrière-plan.
     var animer: Bool = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Mode économie d'énergie : la vague, seul rendu continu de l'app, se fige.
@@ -54,8 +17,6 @@ struct WaterGaugeView: View {
     /// Taille du compteur suivant Dynamic Type (bornée par minimumScaleFactor côté affichage).
     /// Sans le « % » redondant, le chiffre qui compte peut respirer.
     @ScaledMetric(relativeTo: .largeTitle) private var tailleNombre: CGFloat = 58
-    /// Période d'un cycle complet de la vague (secondes).
-    private let période = 2.4
     /// Intensité de la célébration d'objectif (0 = repos, 1 = pic) : la surface gonfle puis s'apaise,
     /// le ménisque s'illumine et le compteur passe en teinte accent. La fête a lieu *dans* l'eau.
     @State private var fêteIntensité: Double = 0
@@ -102,37 +63,10 @@ struct WaterGaugeView: View {
         }
     }
 
-    /// Phase de l'onde à un instant donné, 0…2π sur `période`. Chaque vague a la sienne : multiplier
-    /// la phase d'une autre la faisait sauter à chaque retour à zéro.
-    private func phase(_ date: Date, période: Double) -> Double {
-        guard !vagueFigée else { return 0 }
-        let t = date.timeIntervalSinceReferenceDate
-        return t.truncatingRemainder(dividingBy: période) / période * 2 * .pi
-    }
-
-    /// L'eau, seule partie redessinée en continu. 30 images/s suffisent à une onde lente. Figée (mais
-    /// toujours dessinée) sous Reduce Motion, en économie d'énergie ou quand la jauge est hors écran.
+    /// L'eau, seule partie en mouvement continu. Figée (mais toujours dessinée) sous Reduce Motion, en
+    /// économie d'énergie ou quand la jauge est hors écran.
     private var eau: some View {
-        // Gonflement de la surface au moment de la célébration (nul sous Reduce Motion).
-        let boost = reduceMotion ? 0 : fêteIntensité * 8
-        return TimelineView(.animation(minimumInterval: 1 / 30, paused: vagueFigée)) { timeline in
-            let avant = phase(timeline.date, période: période)
-            let arrière = phase(timeline.date, période: période / 0.8) + .pi
-            // Vague arrière décorrélée + vague avant + ménisque de surface, clippées au cercle.
-            ZStack {
-                WaterWave(progress: progress, phase: arrière, amplitude: 5 + boost * 0.6, frequency: 1.6)
-                    .fill(WelloTheme.waterGradient)
-                    .opacity(0.5)
-                WaterWave(progress: progress, phase: avant, amplitude: 8 + boost)
-                    .fill(WelloTheme.waterGradient)
-                    .opacity(0.95)
-                WaterWave(progress: progress, phase: avant, amplitude: 8 + boost)
-                    .stroke(.white.opacity(0.45 + fêteIntensité * 0.5), lineWidth: 1.5)   // ménisque : s'illumine à l'objectif
-            }
-            // Montée « ressort » du niveau d'eau à chaque ajout ; instantanée si Reduce Motion.
-            .animation(reduceMotion ? nil : .spring(response: 0.8, dampingFraction: 0.82), value: progress)
-        }
-        .clipShape(Circle())
+        EauAnimée(progress: progress, fête: fêteIntensité, figée: vagueFigée, mouvementRéduit: reduceMotion)
     }
 
     private var contenu: some View {
