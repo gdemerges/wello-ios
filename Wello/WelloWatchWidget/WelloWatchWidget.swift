@@ -19,8 +19,8 @@ struct WelloComplicationEntry: TimelineEntry {
 }
 
 /// Lit le dernier état publié par l'app Watch (App Group local à la montre). Rafraîchie à la
-/// demande (`WidgetCenter.reloadAllTimelines` depuis le `WatchStore`) et toutes les ~30 min en
-/// filet de sécurité.
+/// demande (`WidgetCenter.reloadAllTimelines` depuis le `WatchStore`) et toutes les 6 h en
+/// filet de sécurité : entre deux publications, seul minuit change l'affichage.
 struct ComplicationProvider: TimelineProvider {
     func placeholder(in context: Context) -> WelloComplicationEntry { .placeholder }
 
@@ -29,7 +29,6 @@ struct ComplicationProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WelloComplicationEntry>) -> Void) {
-        let prochain = Calendar.current.date(byAdding: .minute, value: 30, to: .now) ?? .now
         let entry = lire()
         var entries = [entry]
         let cal = Calendar.current
@@ -38,7 +37,7 @@ struct ComplicationProvider: TimelineProvider {
                 date: minuit, progress: WidgetProgress(consomméML: 0, objectifML: entry.progress.objectifML),
                 configuré: entry.configuré))
         }
-        completion(Timeline(entries: entries, policy: .after(prochain)))
+        completion(Timeline(entries: entries, policy: .after(entry.date.addingTimeInterval(6 * 3600))))
     }
 
     private func lire() -> WelloComplicationEntry {

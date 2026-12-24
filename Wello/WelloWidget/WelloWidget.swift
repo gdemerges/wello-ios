@@ -26,7 +26,8 @@ struct WelloEntry: TimelineEntry {
 }
 
 /// Lit le store partagé et fournit la timeline. Recalculée à la demande (app/intent), remise à
-/// zéro à minuit par une entrée programmée, et relue toutes les heures en filet de sécurité.
+/// zéro à minuit par une entrée programmée. Les heures à venir sont calculées d'avance, le plan ne
+/// dépendant plus que de l'heure : le système n'a pas à relancer l'extension pour avancer d'un cran.
 struct Provider: TimelineProvider {
     func placeholder(in context: Context) -> WelloEntry { .placeholder }
 
@@ -35,29 +36,44 @@ struct Provider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<WelloEntry>) -> Void) {
-        let (entry, socle) = lire()
+        let (entry, socle, dernière) = lire()
         var entries = [entry]
         let cal = Calendar.current
-        // À l'heure dite, « à 16 h 40 » devient « maintenant » sans attendre la relecture horaire.
+        let minuit = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: entry.date))
+        if entry.configuré, let minuit {
+            for h in 1...24 {
+                let date = entry.date.addingTimeInterval(Double(h) * 3600)
+                guard date < minuit else { break }
+                entries.append(WelloEntry(date: date, progress: entry.progress, quickAdds: entry.quickAdds,
+                                          configuré: true,
+                                          prochaine: plan(objectif: entry.progress.objectifML,
+                                                          consommé: entry.progress.consomméML,
+                                                          quickAdds: entry.quickAdds, dernière: dernière,
+                                                          à: date).prochaine))
+            }
+        }
+        // À l'heure dite, « à 16 h 40 » devient « maintenant » sans attendre l'entrée horaire.
         if let heure = entry.prochaine?.date, heure > entry.date {
             entries.append(WelloEntry(date: heure, progress: entry.progress, quickAdds: entry.quickAdds,
                                       configuré: true, prochaine: entry.prochaine))
         }
-        if entry.configuré, let minuit = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: .now)) {
+        if entry.configuré, let minuit {
             entries.append(WelloEntry(date: minuit, progress: WidgetProgress(consomméML: 0, objectifML: socle),
                                       quickAdds: entry.quickAdds, configuré: true,
                                       prochaine: plan(objectif: socle, consommé: 0, quickAdds: entry.quickAdds,
                                                       dernière: nil, à: minuit).prochaine))
         }
-        let prochain = cal.date(byAdding: .hour, value: 1, to: .now) ?? .now
-        completion(Timeline(entries: entries, policy: .after(prochain)))
+        entries.sort { $0.date < $1.date }
+        // Filet de sécurité : l'app et les intents demandent eux-mêmes la relecture après chaque prise.
+        let filet = entry.date.addingTimeInterval(6 * 3600)
+        completion(Timeline(entries: entries, policy: .after(minuit.map { min($0, filet) } ?? filet)))
     }
 
     private func lireÉtat() -> WelloEntry { lire().entry }
 
     /// Lit l'objectif du jour et somme les prises du jour depuis le store partagé. Renvoie aussi le
     /// socle de l'objectif, pour l'entrée de minuit.
-    private func lire() -> (entry: WelloEntry, socle: Int) {
+    private func lire() -> (entry: WelloEntry, socle: Int, dernière: Date?) {
         let ctx = ModelContext(WelloShared.partagé)
         let début = Calendar.current.startOfDay(for: .now)
 
@@ -72,14 +88,15 @@ struct Provider: TimelineProvider {
 
         let quick = ((try? ctx.fetch(FetchDescriptor<UserProfile>()))?.first)?.quickAdds ?? [150, 250, 500]
 
+        let dernière = logs.map(\.loggedAt).max()
         let entry = WelloEntry(
             date: .now,
             progress: WidgetProgress(consomméML: consommé, objectifML: goal?.totalML ?? 0),
             quickAdds: quick,
             configuré: goal != nil,
             prochaine: plan(objectif: goal?.totalML ?? 0, consommé: consommé, quickAdds: quick,
-                            dernière: logs.map(\.loggedAt).max(), à: .now).prochaine)
-        return (entry, goal?.socleML ?? 0)
+                            dernière: dernière, à: .now).prochaine)
+        return (entry, goal?.socleML ?? 0, dernière)
     }
 
     /// Même plan que l'accueil de l'app.
