@@ -86,14 +86,18 @@ struct HistoryView: View {
     /// l'agrégat par jour — le coût de rendu ne dépend donc plus de l'ancienneté du compte.
     private var contenu: some View {
         let premium = entitlements.isUnlocked(.unlimitedHistory)
+        // Lus une seule fois par rendu : chaque carte les reparcourait, sur tout l'historique.
+        let visibles = objectifsVisibles
+        let jours = visibles.map(\.totalDaté)
+        let révolus = HydrationStats.joursRévolus(jours, aujourdhui: .now)
         return ScrollView {
             LazyVStack(spacing: 16) {
-                bilanHebdoCard
+                bilanHebdoCard(jours: jours, révolus: révolus)
                 if premium { sélecteurPlage }
-                grapheCard
-                statsCard
+                grapheCard(visibles)
+                statsCard(jours: jours, révolus: révolus)
                 analyseEntrée
-                ForEach(objectifsVisibles) { goal in
+                ForEach(visibles) { goal in
                     NavigationLink {
                         DayDetailView(date: goal.date)
                     } label: {
@@ -101,7 +105,7 @@ struct HistoryView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                if !premium && objectifs.count > objectifsVisibles.count {
+                if !premium && objectifs.count > visibles.count {
                     PremiumGateCard(bénéfice: "Historique complet et illimité") {
                         paywall = true
                     }
@@ -168,8 +172,8 @@ struct HistoryView: View {
     /// La comparaison n'apparaît qu'avec assez d'historique (gratuit borné à 7 j → pas de delta).
     /// Masquée tant que la seule journée connue est encore en cours : « 0/1 » jugerait un jour inachevé.
     @ViewBuilder
-    private var bilanHebdoCard: some View {
-        if aUnJourRévolu, let bilan = BilanHebdomadaire.calculer(joursRécents: Array(totals.prefix(14))) {
+    private func bilanHebdoCard(jours: [DatedTotal], révolus: [DailyTotal]) -> some View {
+        if aUnJourRévolu(jours), let bilan = BilanHebdomadaire.calculer(joursRécents: Array(révolus.prefix(14))) {
             CardContainer {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
@@ -273,9 +277,10 @@ struct HistoryView: View {
         return début...(cal.date(byAdding: .day, value: 1, to: aujourdhui) ?? .now)
     }
 
-    private var barres: [JourBarre] {
+    /// `visibles` va du plus récent au plus ancien.
+    private func barres(_ visibles: [DailyGoal]) -> [JourBarre] {
         let début = domaine.lowerBound
-        return objectifsVisibles.filter { $0.date >= début }.map {
+        return visibles.prefix { $0.date >= début }.map {
             JourBarre(id: $0.date, date: $0.date, consommé: $0.consumedML, objectif: $0.totalML)
         }
         .reversed()   // chronologique pour l'axe X
@@ -288,10 +293,10 @@ struct HistoryView: View {
             : "\(jour.consommé) sur \(jour.objectif) millilitres, \(pourcent) pour cent, objectif non atteint"
     }
 
-    private var grapheCard: some View {
+    private func grapheCard(_ visibles: [DailyGoal]) -> some View {
         CardContainer {
             VStack(alignment: .leading, spacing: 12) {
-                let barres = self.barres
+                let barres = self.barres(visibles)
                 let choisi = barres.first { b in jourChoisi.map { Calendar.current.isDate($0, inSameDayAs: b.date) } ?? false }
                 entêteGraphe(choisi)
                 Chart {
@@ -396,25 +401,18 @@ struct HistoryView: View {
 
     // MARK: Stats
 
-    /// Totaux servant aux moyennes et au bilan (journée en cours exclue tant qu'elle est inachevée).
-    private var totals: [DailyTotal] {
-        HydrationStats.joursRévolus(objectifsVisibles.map(\.totalDaté), aujourdhui: .now)
+    private func aUnJourRévolu(_ jours: [DatedTotal]) -> Bool {
+        jours.contains { $0.total.reached || !Calendar.current.isDateInToday($0.date) }
     }
 
-    private var aUnJourRévolu: Bool {
-        objectifsVisibles.contains { $0.totalDaté.total.reached || !Calendar.current.isDateInToday($0.date) }
-    }
-
-    private var série: Int {
+    /// `révolus` : journée en cours exclue tant qu'elle est inachevée.
+    private func statsCard(jours: [DatedTotal], révolus: [DailyTotal]) -> some View {
         // Bornée à la fenêtre visible : pour un utilisateur gratuit la série est donc plafonnée
         // aux 7 derniers jours (comportement voulu, upsell naturel vers Wello+).
-        HydrationStats.currentStreak(objectifsVisibles.map(\.totalDaté), aujourdhui: .now)
-    }
-
-    private var statsCard: some View {
-        HStack(spacing: 12) {
+        let série = HydrationStats.currentStreak(jours, aujourdhui: .now)
+        return HStack(spacing: 12) {
             statTuile("\(série) j", "série en cours", "water.waves", WelloTheme.accentDeep)
-            statTuile("\(litres(HydrationStats.averageConsumed(totals, lastN: 7)))", "moyenne 7 j", "drop.fill", WelloTheme.accent)
+            statTuile("\(litres(HydrationStats.averageConsumed(révolus, lastN: 7)))", "moyenne 7 j", "drop.fill", WelloTheme.accent)
         }
     }
 
