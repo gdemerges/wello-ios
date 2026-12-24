@@ -117,6 +117,29 @@ enum WelloShared {
         }
     }
 
+    /// Anciennes copies de la base : store d'avant l'App Group (copié par la migration, jamais retiré) et
+    /// stores écartés pour corruption. Elles contiennent l'historique : « effacer » doit les viser aussi.
+    static func copiesAnciennes(localURL: URL, partagéURL: URL?) -> [URL] {
+        let fm = FileManager.default
+        var copies = ["", "-wal", "-shm"].map { URL(fileURLWithPath: localURL.path + $0) }
+            .filter { fm.fileExists(atPath: $0.path) }
+        if let partagéURL {
+            let dossier = partagéURL.deletingLastPathComponent()
+            let fichiers = (try? fm.contentsOfDirectory(at: dossier, includingPropertiesForKeys: nil)) ?? []
+            copies += fichiers.filter {
+                $0.lastPathComponent.hasPrefix(partagéURL.lastPathComponent) && $0.lastPathComponent.contains(".corrompu-")
+            }
+        }
+        return copies
+    }
+
+    /// Uniquement sur demande explicite d'effacement : d'ici là, ces copies restent récupérables.
+    static func supprimerCopiesAnciennes() {
+        for url in copiesAnciennes(localURL: defaultStoreURL, partagéURL: sharedStoreURL) {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
     /// Copie une seule fois le store local vers l'App Group si ce dernier n'existe pas encore.
     /// Idempotent : ne fait rien une fois le store partagé présent (ou si aucun store local).
     private static func migrerStoreSiNécessaire(storeURL: URL) {

@@ -1065,6 +1065,12 @@ final class HydrationStore {
         if profilCompris { try? modelContext.delete(model: UserProfile.self) }
         sauvegarder()
 
+        // Pas depuis un test ou une preview : ces fichiers sont ceux de l'app.
+        if défauts === UserDefaults.standard {
+            WelloShared.supprimerCopiesAnciennes()
+            HydrationExporter.nettoyer()
+        }
+
         let defaults = défauts
         for clé in Clés.donnéesDeSuivi { defaults.removeObject(forKey: clé) }
         if profilCompris {

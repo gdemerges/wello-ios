@@ -850,6 +850,32 @@ struct HydrationStoreTests {
         #expect(WelloShared.estCorrompu(abîmée))
     }
 
+    /// L'effacement vise les anciennes copies de la base, jamais la base courante ni un autre fichier.
+    @Test func copiesAnciennesSansLaBaseCourante() throws {
+        let fm = FileManager.default
+        let dossier = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: dossier, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dossier) }
+        let courants = ["Wello.store", "Wello.store-wal", "Wello.store-shm", "autre.corrompu-1"]
+        let anciens = ["default.store", "default.store-wal", "Wello.store.corrompu-17", "Wello.store-wal.corrompu-17"]
+        for nom in courants + anciens { try Data([1]).write(to: dossier.appendingPathComponent(nom)) }
+        let copies = WelloShared.copiesAnciennes(localURL: dossier.appendingPathComponent("default.store"),
+                                                 partagéURL: dossier.appendingPathComponent("Wello.store"))
+        #expect(Set(copies.map(\.lastPathComponent)) == Set(anciens))
+    }
+
+    /// Un partage interrompu ne laisse pas de fichier de santé en clair.
+    @Test func nettoyageDesExports() throws {
+        let fm = FileManager.default
+        let export = fm.temporaryDirectory.appendingPathComponent("Wello-sauvegarde-test.json")
+        let autre = fm.temporaryDirectory.appendingPathComponent("autre-\(UUID().uuidString).json")
+        defer { try? fm.removeItem(at: autre) }
+        for url in [export, autre] { try Data([1]).write(to: url) }
+        HydrationExporter.nettoyer()
+        #expect(!fm.fileExists(atPath: export.path))
+        #expect(fm.fileExists(atPath: autre.path))
+    }
+
     // MARK: Série et Watch
 
     @Test func unJourSansDonnéeInterromptLaSérie() async {

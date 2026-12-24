@@ -9,7 +9,14 @@ struct WelloApp: App {
     @State private var assemblage: Assemblage
 
     /// Monté dès l'init : réveillée en arrière-plan (Santé, montre, widget), l'app n'affiche aucune scène.
-    init() { _assemblage = State(initialValue: Assemblage()) }
+    init() {
+        _assemblage = State(initialValue: Assemblage())
+        // App fermée pendant un partage : l'export ou la sauvegarde, en clair, restait dans `tmp/`.
+        HydrationExporter.nettoyer()
+        // Les versions d'avant la session éphémère de `WeatherService` y ont laissé des adresses
+        // contenant la position. Rien d'autre n'utilise ce cache.
+        Task.detached(priority: .utility) { URLCache.shared.removeAllCachedResponses() }
+    }
 
     var body: some Scene {
         WindowGroup { Racine(assemblage: assemblage) }
