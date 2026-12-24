@@ -100,11 +100,36 @@ func cheminEau(niveau: CGFloat, amplitude: CGFloat, phase: CGFloat) -> CGPath {
 
 // MARK: - Rendu
 
+/// Passe en 8 bits par simple arrondi, sans tramage.
+func en8Bits(_ ctx: CGContext, espace: CGColorSpace) throws -> CGImage {
+    guard let source = ctx.data else { throw NSError(domain: "icone", code: 2) }
+    let côté = Int(taille)
+    var octets = [UInt8](repeating: 255, count: côté * côté * 4)
+    for y in 0..<côté {
+        let ligne = (source + y * ctx.bytesPerRow).assumingMemoryBound(to: UInt16.self)
+        for x in 0..<côté {
+            for c in 0..<3 {
+                octets[(y * côté + x) * 4 + c] = UInt8((Int(ligne[x * 4 + c]) + 128) / 257)
+            }
+        }
+    }
+    guard let fournisseur = CGDataProvider(data: Data(octets) as CFData),
+          let image = CGImage(width: côté, height: côté, bitsPerComponent: 8, bitsPerPixel: 32,
+                              bytesPerRow: côté * 4, space: espace,
+                              bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                              provider: fournisseur, decode: nil, shouldInterpolate: false,
+                              intent: .defaultIntent) else { throw NSError(domain: "icone", code: 2) }
+    return image
+}
+
 func rendre(_ p: Palette, vers dossier: URL) throws {
     let espace = CGColorSpaceCreateDeviceRGB()
+    // 16 bits par composante : en 8 bits, Core Graphics trame les dégradés, et ce bruit invisible
+    // multiplie par cinq le poids des PNG (et d'autant celui de l'app).
     guard let ctx = CGContext(data: nil, width: Int(taille), height: Int(taille),
-                              bitsPerComponent: 8, bytesPerRow: 0, space: espace,
-                              bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+                              bitsPerComponent: 16, bytesPerRow: 0, space: espace,
+                              bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+                                  | CGBitmapInfo.byteOrder16Little.rawValue) else {
         throw NSError(domain: "icone", code: 1)
     }
     // Repère en y-vers-le-bas : toute la géométrie ci-dessus se lit comme une maquette.
@@ -204,7 +229,7 @@ func rendre(_ p: Palette, vers dossier: URL) throws {
     ctx.fillEllipse(in: CGRect(x: 342, y: 580, width: 58, height: 104))
     ctx.restoreGState()
 
-    guard let image = ctx.makeImage() else { throw NSError(domain: "icone", code: 2) }
+    let image = try en8Bits(ctx, espace: espace)
     let url = dossier.appendingPathComponent("\(p.nom).png")
     guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
         throw NSError(domain: "icone", code: 3)
