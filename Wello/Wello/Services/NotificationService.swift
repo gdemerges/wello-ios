@@ -2,8 +2,8 @@ import Foundation
 import UserNotifications
 import WelloKit
 
-/// Planifie les rappels d'hydratation : fenêtre 7h–21h, jamais deux rapprochés,
-/// rappel post-séance, et rappels fixes à 14h et 17h, posés pour le jour même et la semaine à venir. Action directe « logger 250 ml ».
+/// Planifie les rappels d'hydratation : dans la journée d'éveil (7h–21h sans réglage), jamais deux rapprochés,
+/// rappel post-séance, et rappels fixes (14h et 17h par défaut), posés pour le jour même et la semaine à venir. Action directe « logger 250 ml ».
 ///
 /// `@unchecked Sendable` : `UNUserNotificationCenter` est un singleton thread-safe.
 final class NotificationService: NotificationServicing, @unchecked Sendable {
@@ -11,8 +11,6 @@ final class NotificationService: NotificationServicing, @unchecked Sendable {
     static let actionLog250 = "WELLO_LOG_250"
     static let actionSnooze = "WELLO_SNOOZE"
     static let catégorieRappel = "WELLO_RAPPEL"
-    /// Heures des rappels fixes (dans la fenêtre autorisée 7h–21h).
-    private static let minutesFixes = [14 * 60, 17 * 60]
     private static func id(jour: Int, rang: Int) -> String { "wello.rappel.\(jour).\(rang)" }
     /// Tous les identifiants de rappels planifiables (J à J+horizon), plus ceux des versions
     /// précédentes : la purge reste synchrone et ne touche ni au bilan ni au snooze.
@@ -44,23 +42,22 @@ final class NotificationService: NotificationServicing, @unchecked Sendable {
         return réglages.authorizationStatus == .authorized || réglages.authorizationStatus == .provisional
     }
 
-    func planifierRappels(objectifML: Int, consomméML: Int, muetAujourdhui: Bool) async {
-        // Rappels à 14h et 17h. Corps contextualisé sur la fenêtre d'éveil par défaut (pas
-        // d'apprentissage en mode fixe).
+    func planifierRappels(objectifML: Int, consomméML: Int, muetAujourdhui: Bool, fenêtre: FenêtreÉveil) async {
+        let minutes = RappelsFixes.minutes(fenêtre)
         let début = Calendar.current.startOfDay(for: .now)
-        let heures = Self.minutesFixes.compactMap {
+        let heures = minutes.compactMap {
             Calendar.current.date(bySettingHour: $0 / 60, minute: $0 % 60, second: 0, of: début)
         }
         planifier(aujourdhui: muetAujourdhui ? [] : heures.filter { $0 > .now },
-                  minutesSuivantes: Self.minutesFixes, objectifML: objectifML,
-                  consomméML: consomméML, fenêtre: .défaut)
+                  minutesSuivantes: minutes, objectifML: objectifML,
+                  consomméML: consomméML, fenêtre: fenêtre)
     }
 
     func planifierRappelsAdaptatifs(auxHeures heures: [Date], minutesSuivantes: [Int], objectifML: Int,
                                     consomméML: Int, fenêtre: FenêtreÉveil) async {
         // Sans trou habituel à combler, les jours suivants gardent au moins les rappels fixes.
         planifier(aujourdhui: heures,
-                  minutesSuivantes: minutesSuivantes.isEmpty ? Self.minutesFixes : minutesSuivantes,
+                  minutesSuivantes: minutesSuivantes.isEmpty ? RappelsFixes.minutes(fenêtre) : minutesSuivantes,
                   objectifML: objectifML, consomméML: consomméML, fenêtre: fenêtre)
     }
 

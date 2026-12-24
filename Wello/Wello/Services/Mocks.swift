@@ -47,7 +47,7 @@ struct MockWatchSync: WatchSyncing {
 struct MockNotificationService: NotificationServicing {
     func requestAuthorization() async -> Bool { true }
     func autorisationAccordée() async -> Bool { true }
-    func planifierRappels(objectifML: Int, consomméML: Int, muetAujourdhui: Bool) async {}
+    func planifierRappels(objectifML: Int, consomméML: Int, muetAujourdhui: Bool, fenêtre: FenêtreÉveil) async {}
     func planifierRappelsAdaptatifs(auxHeures heures: [Date], minutesSuivantes: [Int], objectifML: Int,
                                     consomméML: Int, fenêtre: FenêtreÉveil) async {}
     func programmerBilanHebdomadaire() async {}

@@ -91,10 +91,13 @@ public struct Sauvegarde: Codable, Sendable, Equatable {
         public var ajustement: Int
         public var utilisePoids: Bool
         public var poidsKg: Double
+        /// Réveil et coucher réglés à la main, en minutes depuis minuit. Absent sans réglage, et des
+        /// fichiers antérieurs ; les versions qui l'ignorent lisent le reste.
+        public var journée: [Int]?
 
         public init(rappels: Bool, sexe: String?, étatPhysio: String?, lithiase: Bool, bonusRénal: Int,
                     montantsRapides: [Int], sensibilitéEffort: Double, sensibilitéChaleur: Double,
-                    ajustement: Int, utilisePoids: Bool, poidsKg: Double) {
+                    ajustement: Int, utilisePoids: Bool, poidsKg: Double, journée: [Int]? = nil) {
             self.rappels = rappels
             self.sexe = sexe
             self.étatPhysio = étatPhysio
@@ -106,6 +109,7 @@ public struct Sauvegarde: Codable, Sendable, Equatable {
             self.ajustement = ajustement
             self.utilisePoids = utilisePoids
             self.poidsKg = poidsKg
+            self.journée = journée
         }
 
         /// Ramène chaque réglage dans les bornes de l'écran Profil : un fichier modifié à la main ne
@@ -121,6 +125,7 @@ public struct Sauvegarde: Codable, Sendable, Equatable {
             p.sensibilitéChaleur = borne(sensibilitéChaleur, CalculatorTuning.multiplierRange)
             p.ajustement = borne(ajustement, -CalculatorTuning.adjustmentLimit...CalculatorTuning.adjustmentLimit)
             p.poidsKg = borne(poidsKg, 40...150)
+            p.journée = FenêtreÉveil.réglée(journée)?.minutes
             return p
         }
     }

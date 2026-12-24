@@ -89,8 +89,8 @@ protocol NotificationServicing: Sendable {
     func requestAuthorization() async -> Bool
     /// État courant de l'autorisation, sans déclencher de demande. Pour l'affichage du diagnostic.
     func autorisationAccordée() async -> Bool
-    /// (Re)planifie les rappels du jour selon l'objectif et le consommé.
-    func planifierRappels(objectifML: Int, consomméML: Int, muetAujourdhui: Bool) async
+    /// (Re)planifie les rappels fixes, répartis dans la journée d'éveil, selon l'objectif et le consommé.
+    func planifierRappels(objectifML: Int, consomméML: Int, muetAujourdhui: Bool, fenêtre: FenêtreÉveil) async
     /// (Re)planifie les rappels adaptatifs aux heures données (purge les rappels fixes
     /// et adaptatifs précédents). Plafonné par `AdaptiveReminderPlanner.plafondParJour`.
     /// Le corps de chaque rappel est contextualisé (moment de la journée + retard réel sur

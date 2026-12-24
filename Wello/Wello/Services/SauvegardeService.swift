@@ -14,20 +14,21 @@ enum SauvegardeService {
     /// Écrit la sauvegarde dans un fichier temporaire, effacé par `HydrationExporter.nettoyer()` une
     /// fois partagé.
     static func créer(dans ctx: ModelContext, coefficients: [String: Double],
-                      transpiration: [MesureTranspiration] = []) throws -> URL {
+                      transpiration: [MesureTranspiration] = [], journée: FenêtreÉveil? = nil) throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("Wello-sauvegarde-\(HydrationExporter.jourFichier()).json")
-        try contenu(de: ctx, coefficients: coefficients, transpiration: transpiration).encoder()
+        try contenu(de: ctx, coefficients: coefficients, transpiration: transpiration, journée: journée).encoder()
             .write(to: url, options: [.atomic, .completeFileProtection])
         return url
     }
 
     static func contenu(de ctx: ModelContext, coefficients: [String: Double],
-                        transpiration: [MesureTranspiration] = []) throws -> Sauvegarde {
+                        transpiration: [MesureTranspiration] = [], journée: FenêtreÉveil? = nil) throws -> Sauvegarde {
         let prises = try ctx.fetch(FetchDescriptor<HydrationLog>(sortBy: [SortDescriptor(\.loggedAt)]))
         let jours = try ctx.fetch(FetchDescriptor<DailyGoal>(sortBy: [SortDescriptor(\.date)]))
-        let profil = try ctx.fetch(FetchDescriptor<UserProfile>()).first
-        return Sauvegarde(crééeLe: .now, profil: profil.map(Sauvegarde.Profil.init),
+        var profil = try ctx.fetch(FetchDescriptor<UserProfile>()).first.map(Sauvegarde.Profil.init)
+        profil?.journée = journée?.minutes
+        return Sauvegarde(crééeLe: .now, profil: profil,
                           prises: prises.map(Sauvegarde.Prise.init), jours: jours.map(Sauvegarde.Jour.init),
                           coefficients: coefficients, transpiration: transpiration)
     }

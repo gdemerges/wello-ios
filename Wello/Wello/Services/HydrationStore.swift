@@ -70,12 +70,15 @@ final class HydrationStore {
     /// Mode courant des rappels (lu par le Profil). Mis à jour à chaque replanification.
     private(set) var étatRappels = ÉtatRappels() {
         didSet {
-            // Pas depuis un test ou une preview, qui ont leurs propres préférences.
-            guard défauts === UserDefaults.standard, étatRappels.fenêtre != oldValue.fenêtre else { return }
-            WelloShared.fenêtre = étatRappels.fenêtre ?? .défaut
-            rechargerWidgets()
+            guard étatRappels.fenêtre != oldValue.fenêtre else { return }
+            publierFenêtre()
         }
     }
+    /// Réveil et coucher réglés par l'utilisateur. Ils priment sur ceux qu'on déduit du sommeil ou des
+    /// habitudes ; `nil` = automatique.
+    private(set) var journéeRéglée: FenêtreÉveil?
+    /// Journée d'éveil retenue partout : plan du jour, rythme, rappels, briefing, widgets.
+    var fenêtre: FenêtreÉveil { journéeRéglée ?? étatRappels.fenêtre ?? .défaut }
     /// Fraîcheur des données affichée dans la carte de confiance de l'accueil.
     private(set) var étatSources = ÉtatSourcesHydratation()
     /// Vrai si l'utilisateur a coupé les rappels pour aujourd'hui (persisté : survit au relaunch
@@ -122,6 +125,7 @@ final class HydrationStore {
     /// Recalcul différé demandé par le Profil (un cran de stepper = un `refreshToday` complet
     /// sinon). Conservé pour annuler le précédent à chaque nouveau cran.
     private var tâcheRecalcul: Task<Void, Never>?
+    private var tâcheJournée: Task<Void, Never>?
     /// Dernier recalcul réussi : sert à throttler les rafraîchissements redondants.
     private var dernierRefresh: Date?
     /// Jour (minuit) auquel se rapporte `breakdown` : app restée ouverte, celui d'hier est périmé.
@@ -162,6 +166,8 @@ final class HydrationStore {
         static let dernierPostSéance = "wello.dernierPostSéance"
         /// Briefing du matin refusé par l'utilisateur (absent = accepté).
         static let briefingCoupé = "wello.briefing.coupe"
+        /// Réveil et coucher réglés à la main (minutes depuis minuit ; absent = automatique).
+        static let journée = "wello.journee"
         /// Onboarding terminé (posé par `RootView` via `@AppStorage`).
         static let onboardingFait = HydrationStore.cléOnboardingFait
         /// Backfill de `DailyGoal.consumedML` effectué (colonne ajoutée après coup).
@@ -223,6 +229,7 @@ final class HydrationStore {
         self.liveActivity = LiveActivityManager(défauts: défauts)
         self.transpiration = TranspirationStore(défauts: défauts)
         self.rappelsCoupésAujourdhui = Self.rappelsCoupésEncoreValide(défauts)
+        self.journéeRéglée = FenêtreÉveil.réglée(défauts.array(forKey: Clés.journée) as? [Int])
         if let capturée = défauts.object(forKey: Clés.prévisionDate) as? Date,
            let jours = défauts.array(forKey: Clés.prévisionJours) as? [[Double]] {
             self.prévisionCache = (jours.filter { $0.count == 2 }.map {
@@ -443,6 +450,38 @@ final class HydrationStore {
         await préparerBriefings(enArrièrePlan: enArrièrePlan)
     }
 
+    // MARK: Journée d'éveil
+
+    /// Règle le réveil et le coucher (`nil` = automatique), puis replace rappels et briefings.
+    func réglerJournée(_ nouvelle: FenêtreÉveil?) {
+        enregistrerJournée(nouvelle)
+        tâcheJournée?.cancel()
+        tâcheJournée = Task { [weak self] in
+            // Une molette d'horloge émet une valeur par cran.
+            try? await Task.sleep(for: Self.délaiRecalcul)
+            guard !Task.isCancelled, let self else { return }
+            if let objectif = breakdown?.totalML { await planifierSelonPalier(objectifML: objectif) }
+            await programmerBriefings()
+        }
+    }
+
+    private func enregistrerJournée(_ nouvelle: FenêtreÉveil?) {
+        guard nouvelle != journéeRéglée else { return }
+        journéeRéglée = nouvelle
+        défauts.set(nouvelle?.minutes, forKey: Clés.journée)
+        // Rappels coupés, rien ne la recalculerait : elle garderait l'ancien réglage.
+        if nouvelle == nil { étatRappels.fenêtre = nil }
+        publierFenêtre()
+    }
+
+    /// Recopie la journée d'éveil pour les widgets.
+    private func publierFenêtre() {
+        // Pas depuis un test ou une preview, qui ont leurs propres préférences.
+        guard défauts === UserDefaults.standard, WelloShared.fenêtre != fenêtre else { return }
+        WelloShared.fenêtre = fenêtre
+        rechargerWidgets()
+    }
+
     // MARK: Briefing du matin
 
     /// Notification du matin (Wello+). Le réglage vit hors du profil : c'est une préférence de
@@ -545,7 +584,7 @@ final class HydrationStore {
         }
         let cal = Calendar.current
         let aujourdhui = cal.startOfDay(for: .now)
-        let minute = (étatRappels.fenêtre ?? .défaut).réveilMin + 30
+        let minute = fenêtre.réveilMin + 30
         let briefings = Self.matinsÀVenir(minute: minute, maintenant: .now).compactMap { heure -> BriefingProgrammé? in
             let ceJour = cal.isDate(heure, inSameDayAs: aujourdhui)
             if ceJour, rappelsCoupésAujourdhui { return nil }
@@ -677,7 +716,8 @@ final class HydrationStore {
             return
         }
         guard RappelPostSéance.estOpportun(maintenant: .now, coupéAujourdhui: rappelsCoupésAujourdhui,
-                                           objectifAtteint: consomméAujourdhui >= (breakdown?.totalML ?? .max))
+                                           objectifAtteint: consomméAujourdhui >= (breakdown?.totalML ?? .max),
+                                           fenêtre: journéeRéglée ?? .défaut)
         else { return }
         await notifications.programmerRappelPostSéance()
         défauts.set(fin, forKey: clé)
@@ -886,7 +926,8 @@ final class HydrationStore {
         } else {
             étatRappels = ÉtatRappels(mode: .fixe, fenêtre: nil)
         }
-        await notifications.planifierRappels(objectifML: objectifML, consomméML: consommé, muetAujourdhui: muet)
+        await notifications.planifierRappels(objectifML: objectifML, consomméML: consommé, muetAujourdhui: muet,
+                                             fenêtre: journéeRéglée ?? .défaut)
     }
 
     /// Prises des `joursHistoire` jours précédents (today exclu), groupées par jour en
@@ -909,8 +950,9 @@ final class HydrationStore {
         }
     }
 
-    /// Fenêtre d'éveil : sommeil HealthKit → historique → défaut.
+    /// Fenêtre d'éveil : réglage → sommeil HealthKit → historique → défaut.
     private func fenêtreÉveilCourante(historique: [JourDePrises]) async -> FenêtreÉveil {
+        if let journéeRéglée { return journéeRéglée }
         let cal = Calendar.current
         let début = cal.date(byAdding: .day, value: -AdaptiveReminderPlanner.joursHistoire, to: .now) ?? .now
         let périodes = await healthKit.périodesSommeil(depuis: début)
@@ -973,7 +1015,10 @@ final class HydrationStore {
 
         let defaults = défauts
         for clé in Clés.donnéesDeSuivi { defaults.removeObject(forKey: clé) }
-        if profilCompris { defaults.removeObject(forKey: Clés.onboardingFait) }
+        if profilCompris {
+            defaults.removeObject(forKey: Clés.onboardingFait)
+            enregistrerJournée(nil)
+        }
         for prise in externesDuJour { ajouterPierreTombale(prise.id) }
 
         météoCache = nil
@@ -1016,6 +1061,7 @@ final class HydrationStore {
             throw error
         }
         transpiration.fusionner(s.transpiration ?? [])
+        if let journée = FenêtreÉveil.réglée(s.profil?.journée) { enregistrerJournée(journée) }
         propagerChangement()
         if !profilCourant().remindersEnabled { await notifications.annulerTout() }
         await refreshToday(force: true)

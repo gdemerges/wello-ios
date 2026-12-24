@@ -24,13 +24,12 @@ public enum RelanceActivité: Sendable, Equatable {
 public enum RappelPostSéance {
     /// Délai entre la détection de la séance et la notification.
     public static let délai: TimeInterval = 5 * 60
-    /// Plage autorisée, en minutes depuis minuit (7 h – 21 h).
-    static let plage = (7 * 60)..<(21 * 60)
 
+    /// `fenêtre` : journée réglée par l'utilisateur, 7 h – 21 h sinon.
     public static func estOpportun(maintenant: Date, coupéAujourdhui: Bool, objectifAtteint: Bool,
-                                   calendar: Calendar = .current) -> Bool {
+                                   fenêtre: FenêtreÉveil = .défaut, calendar: Calendar = .current) -> Bool {
         guard !coupéAujourdhui, !objectifAtteint else { return false }
         let envoi = maintenant.addingTimeInterval(délai)
-        return plage.contains(AdaptiveReminderPlanner.minuteDuJour(envoi, calendar))
+        return (fenêtre.réveilMin..<fenêtre.coucherMin).contains(AdaptiveReminderPlanner.minuteDuJour(envoi, calendar))
     }
 }

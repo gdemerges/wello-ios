@@ -58,7 +58,7 @@ struct MainView: View {
 
                         if objectif > 0 {
                             RythmeSection(goalML: objectif, consumedML: consommé,
-                                          fenêtre: store.étatRappels.fenêtre ?? .défaut,
+                                          fenêtre: store.fenêtre,
                                           verreML: profils.first?.quickAdd2 ?? 250,
                                           dernièrePrise: logsDuJour.first?.loggedAt)
                         }

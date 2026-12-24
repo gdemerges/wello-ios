@@ -129,7 +129,7 @@ struct ProfileView: View {
         case .apprentissage:
             return "On apprend tes habitudes… (rappels classiques en attendant)."
         case .adaptatif:
-            if let f = store.étatRappels.fenêtre {
+            if store.journéeRéglée == nil, let f = store.étatRappels.fenêtre {
                 return "Rappels intelligents — basés sur tes habitudes. Fenêtre détectée ~\(f.réveilMin / 60)h–\(f.coucherMin / 60)h."
             }
             return "Rappels intelligents — basés sur tes habitudes et ta fenêtre d'éveil."
@@ -325,6 +325,8 @@ struct ProfileView: View {
                     }
                     .listRowBackground(WelloTheme.card)
 
+                    journéeSection
+
                     // MARK: — Personnalisation —
                     Section {
                         stepperMontant("Bouton 1", get: { profil.quickAdd1 }, set: { profil.quickAdd1 = $0 })
@@ -485,6 +487,57 @@ struct ProfileView: View {
             label(titre, "\(get()) ml", icon: "drop.fill", teinte: WelloTheme.accent)
         }
     }
+
+    // MARK: Journée d'éveil
+
+    /// Réveil et coucher : sans réglage, Wello les suppose ou les déduit, ce qui tombe mal pour qui se
+    /// couche tard ou travaille en décalé.
+    private var journéeSection: some View {
+        Section {
+            Toggle(isOn: Binding(get: { store.journéeRéglée != nil },
+                                 set: { store.réglerJournée($0 ? FenêtreÉveil.réglée(store.fenêtre.minutes) : nil) })) {
+                label("Régler mes horaires", nil, icon: "clock.fill", teinte: .indigo)
+            }
+            if let journée = store.journéeRéglée {
+                DatePicker(selection: heure(journée.réveilMin) {
+                    store.réglerJournée(.réglée(réveilMin: $0, coucherMin: journée.coucherMin))
+                }, in: plage(FenêtreÉveil.réveilsRéglables), displayedComponents: .hourAndMinute) {
+                    label("Réveil", nil, icon: "sunrise.fill", teinte: .orange)
+                }
+                DatePicker(selection: heure(journée.coucherMin) {
+                    store.réglerJournée(.réglée(réveilMin: journée.réveilMin, coucherMin: $0))
+                }, in: plage(FenêtreÉveil.couchersRéglables(réveilMin: journée.réveilMin)),
+                           displayedComponents: .hourAndMinute) {
+                    label("Coucher", nil, icon: "moon.fill", teinte: .indigo)
+                }
+            }
+        } header: {
+            enTête("Ton rythme")
+        } footer: {
+            Text(store.journéeRéglée == nil
+                 ? "Le plan du jour et les rappels suivent une journée type (\(texteHeure(FenêtreÉveil.défaut.réveilMin)) – \(texteHeure(FenêtreÉveil.défaut.coucherMin))) ou, avec Wello+, ton sommeil et tes habitudes."
+                 : "Le plan du jour et les rappels suivent ces horaires. Si tu te couches après minuit, choisis l'heure la plus tardive : les compteurs repartent à zéro à minuit.")
+                .font(.welloLégendeMini)
+        }
+        .listRowBackground(WelloTheme.card)
+    }
+
+    private func date(_ minute: Int) -> Date {
+        Calendar.current.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: .now) ?? .now
+    }
+
+    private func plage(_ minutes: ClosedRange<Int>) -> ClosedRange<Date> {
+        date(minutes.lowerBound)...date(minutes.upperBound)
+    }
+
+    private func heure(_ minute: Int, set: @escaping (Int) -> Void) -> Binding<Date> {
+        Binding(get: { date(minute) }, set: {
+            let c = Calendar.current.dateComponents([.hour, .minute], from: $0)
+            set((c.hour ?? 0) * 60 + (c.minute ?? 0))
+        })
+    }
+
+    private func texteHeure(_ minute: Int) -> String { date(minute).formatted(date: .omitted, time: .shortened) }
 
     // MARK: Réglage avancé (Wello+)
 
