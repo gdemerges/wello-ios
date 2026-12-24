@@ -1,4 +1,5 @@
 import Foundation
+import os
 import UserNotifications
 import WelloKit
 
@@ -12,6 +13,7 @@ final class NotificationService: NotificationServicing, @unchecked Sendable {
     static let actionSnooze = "WELLO_SNOOZE"
     static let catégorieRappel = "WELLO_RAPPEL"
     private static func id(jour: Int, rang: Int) -> String { "wello.rappel.\(jour).\(rang)" }
+    private static let idsDuJour = (0..<AdaptiveReminderPlanner.plafondParJour).map { id(jour: 0, rang: $0) }
     /// Tous les identifiants de rappels planifiables (J à J+horizon), plus ceux des versions
     /// précédentes : la purge reste synchrone et ne touche ni au bilan ni au snooze.
     private static let idsRappels: [String] = {
@@ -22,6 +24,11 @@ final class NotificationService: NotificationServicing, @unchecked Sendable {
 
     private let center = UNUserNotificationCenter.current()
     private let rédacteur = RappelRédacteur()
+
+    /// Rappels des jours suivants déjà posés par ce process : ils ne dépendent pas du
+    /// consommé, et chaque verre en reposait sinon une cinquantaine à l'identique. Oublié dès qu'un
+    /// ajout échoue ou que tout est annulé.
+    private let joursSuivantsPosés = OSAllocatedUnfairLock<[[Date]]?>(initialState: nil)
 
     init() {
         let logger = UNNotificationAction(identifier: Self.actionLog250,
@@ -39,7 +46,9 @@ final class NotificationService: NotificationServicing, @unchecked Sendable {
 
     func autorisationAccordée() async -> Bool {
         let réglages = await center.notificationSettings()
-        return réglages.authorizationStatus == .authorized || réglages.authorizationStatus == .provisional
+        let accordée = réglages.authorizationStatus == .authorized || réglages.authorizationStatus == .provisional
+        if !accordée { oublierJoursSuivants() }
+        return accordée
     }
 
     func planifierRappels(objectifML: Int, consomméML: Int, muetAujourdhui: Bool, fenêtre: FenêtreÉveil) async {
@@ -66,7 +75,12 @@ final class NotificationService: NotificationServicing, @unchecked Sendable {
     /// texte reste générique : on ne sait pas encore ce qui aura été bu.
     private func planifier(aujourdhui: [Date], minutesSuivantes: [Int], objectifML: Int,
                            consomméML: Int, fenêtre: FenêtreÉveil) {
-        center.removePendingNotificationRequests(withIdentifiers: Self.idsRappels)
+        let suivants = RappelsÀVenir.dates(minutes: minutesSuivantes, après: .now)
+        let reposerSuivants = joursSuivantsPosés.withLock { posés in
+            defer { posés = suivants }
+            return posés != suivants
+        }
+        center.removePendingNotificationRequests(withIdentifiers: reposerSuivants ? Self.idsRappels : Self.idsDuJour)
         let cal = Calendar.current
         if consomméML < objectifML {
             for (rang, date) in aujourdhui.prefix(AdaptiveReminderPlanner.plafondParJour).enumerated() {
@@ -77,8 +91,9 @@ final class NotificationService: NotificationServicing, @unchecked Sendable {
                 ajouterRappel(corps(message), le: date, id: Self.id(jour: 0, rang: rang))
             }
         }
+        guard reposerSuivants else { return }
         let générique = String(localized: "Petit rappel : pense à boire 💧")
-        for (j, dates) in RappelsÀVenir.dates(minutes: minutesSuivantes, après: .now).enumerated() {
+        for (j, dates) in suivants.enumerated() {
             for (rang, date) in dates.prefix(AdaptiveReminderPlanner.plafondParJour).enumerated() {
                 ajouterRappel(générique, le: date, id: Self.id(jour: j + 1, rang: rang))
             }
@@ -94,8 +109,9 @@ final class NotificationService: NotificationServicing, @unchecked Sendable {
         contenu.sound = .default
         let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
-        center.add(UNNotificationRequest(identifier: id, content: contenu, trigger: trigger),
-                   withCompletionHandler: nil)
+        center.add(UNNotificationRequest(identifier: id, content: contenu, trigger: trigger)) { [weak self] erreur in
+            if erreur != nil { self?.oublierJoursSuivants() }
+        }
     }
 
     /// Traduit un `MessageRappel` (sémantique, WelloKit) en corps de notification localisé.
@@ -114,7 +130,7 @@ final class NotificationService: NotificationServicing, @unchecked Sendable {
 
     func programmerBilanHebdomadaire() async {
         // Récurrent chaque dimanche 19h. Sans catégorie : la notif ouvre l'app (pas d'action +250).
-        center.removePendingNotificationRequests(withIdentifiers: ["wello.bilanhebdo"])
+        // Même identifiant : l'ajout remplace la requête en attente, rien à retirer avant.
         let contenu = UNMutableNotificationContent()
         contenu.title = String(localized: "Ton bilan de la semaine")
         contenu.body = String(localized: "Jours atteints, moyenne, tendance — jette un œil 📊")
@@ -168,11 +184,17 @@ final class NotificationService: NotificationServicing, @unchecked Sendable {
         try? await center.add(req)
     }
 
+    private func oublierJoursSuivants() {
+        joursSuivantsPosés.withLock { $0 = nil }
+    }
+
     func annulerTout() async {
+        oublierJoursSuivants()
         center.removeAllPendingNotificationRequests()
     }
 
     func désactiverPourLaJournée() async {
+        oublierJoursSuivants()
         // Annule tout (snooze et post-séance compris) ; l'appelant repose ensuite les jours suivants.
         center.removeAllPendingNotificationRequests()
     }
