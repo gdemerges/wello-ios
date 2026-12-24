@@ -660,6 +660,26 @@ struct HydrationStoreTests {
         #expect(s.transpiration.mesures.count == 1)
     }
 
+    /// Un fichier démesuré ne remplit pas les préférences ni n'évince les tests présents ; un nouveau test
+    /// s'enregistre toujours.
+    @Test func testsRestaurésPlafonnés() {
+        let t = TranspirationStore(défauts: UserDefaults(suiteName: "tests.\(UUID().uuidString)")!)
+        let présent = MesureTranspiration(date: .distantPast, minutes: 60, avantKg: 70, aprèsKg: 69,
+                                          buML: 0, urineML: 0, ressentiC: nil)
+        t.terminer(présent)
+        t.fusionner((0..<1500).map {
+            MesureTranspiration(date: Date(timeIntervalSince1970: Double($0)), minutes: 60, avantKg: 70, aprèsKg: 69,
+                                buML: 0, urineML: 0, ressentiC: nil)
+        })
+        #expect(t.mesures.count == TranspirationStore.maxRestaurées)
+        #expect(t.mesures.contains(présent))
+        #expect(t.mesures.first?.date == Date(timeIntervalSince1970: 1499))
+        let nouveau = MesureTranspiration(date: .now, minutes: 60, avantKg: 70, aprèsKg: 69,
+                                          buML: 0, urineML: 0, ressentiC: nil)
+        t.terminer(nouveau)
+        #expect(t.mesures.first == nouveau)
+    }
+
     /// Même séance chaque jour depuis 4 semaines : la prochaine est trouvée, avec sa durée.
     @Test func prochaineSéanceDepuisLesHabitudes() async throws {
         var hk = MockHealthKitService()

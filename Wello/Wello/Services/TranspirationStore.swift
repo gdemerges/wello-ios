@@ -53,7 +53,7 @@ final class TranspirationStore {
     /// Enregistre le test et clôt celui en cours.
     func terminer(_ mesure: MesureTranspiration) {
         enCours = nil
-        fusionner([mesure])
+        ajouter([mesure])
     }
 
     func supprimer(_ mesure: MesureTranspiration) {
@@ -61,7 +61,17 @@ final class TranspirationStore {
         persister()
     }
 
+    /// Une restauration ne remplit pas les préférences sans limite. Même plafond sur Android.
+    static let maxRestaurées = 1000
+
+    /// Ajoute les tests d'une sauvegarde : ceux déjà présents restent, puis les plus récents du fichier.
     func fusionner(_ autres: [MesureTranspiration]) {
+        let connues = Set(mesures.map(\.id))
+        let nouvelles = autres.filter { !connues.contains($0.id) }.sorted { $0.date > $1.date }
+        ajouter(Array(nouvelles.prefix(max(0, Self.maxRestaurées - mesures.count))))
+    }
+
+    private func ajouter(_ autres: [MesureTranspiration]) {
         var connues = Set(mesures.map(\.id))
         mesures = (mesures + autres.filter { connues.insert($0.id).inserted }).sorted { $0.date > $1.date }
         persister()

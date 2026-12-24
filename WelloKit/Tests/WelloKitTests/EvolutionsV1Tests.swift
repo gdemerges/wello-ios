@@ -181,3 +181,17 @@ private func date(_ jour: Int, _ h: Int, _ m: Int = 0) -> Date {
         #expect(ml("water", "glass", 0) == nil)
     }
 }
+
+@Suite struct SauvegardeTexteLibreTests {
+    /// Le nom de boisson est du texte libre recopié dans la base : démesuré, la prise est écartée.
+    @Test func boissonDémesuréeÉcartée() throws {
+        func prise(_ boisson: String) -> Sauvegarde.Prise {
+            .init(ml: 250, date: Date(timeIntervalSince1970: 1_700_000_000), source: "app", boisson: boisson, coefficient: 1)
+        }
+        let s = Sauvegarde(crééeLe: .now, profil: nil,
+                           prises: [prise("water"), prise(String(repeating: "a", count: 64)),
+                                    prise(String(repeating: "a", count: 65))],
+                           jours: [], coefficients: [:])
+        #expect(try Sauvegarde.décoder(s.encoder()).prises.map(\.boisson.count) == [5, 64])
+    }
+}

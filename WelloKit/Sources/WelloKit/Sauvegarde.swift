@@ -37,6 +37,9 @@ public struct Sauvegarde: Codable, Sendable, Equatable {
             return "p:\(Int64((date.timeIntervalSince1970 * 1000).rounded())):\(ml):\(boisson)"
         }
 
+        /// Texte libre dans le fichier, recopié tel quel dans la base. Même limite sur Android.
+        static let longueurBoissonMax = 64
+
         static let sources: Set<String> = ["app", "watch", "healthkit", "widget"]
 
         /// Provenance ramenée à celles que Wello connaît : du texte libre se retrouverait dans l'export
@@ -49,6 +52,7 @@ public struct Sauvegarde: Codable, Sendable, Equatable {
 
         func estValide(maintenant: Date) -> Bool {
             volumePlausibleML.contains(ml) && coefficientRange.contains(coefficient)
+                && boisson.utf16.count <= Self.longueurBoissonMax
                 && date.timeIntervalSince1970 > 0 && date <= maintenant.addingTimeInterval(86_400)
         }
     }
