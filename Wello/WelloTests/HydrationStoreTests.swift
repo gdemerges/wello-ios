@@ -803,6 +803,9 @@ struct HydrationStoreTests {
 
     // MARK: Démarrage avant déverrouillage
 
+    /// Comme `WelloShared` dans l'app : la base vit aussi longtemps que le process.
+    private static var basesGardées: [ModelContainer] = []
+
     /// Base illisible au lancement, puis ouverte : l'app doit la retrouver, avec ce qui a été saisi
     /// entre-temps, sans attendre d'être relancée.
     @Test func baseOuverteAprèsLeLancement() throws {
@@ -811,6 +814,10 @@ struct HydrationStoreTests {
         try vraie.mainContext.fetch(FetchDescriptor<UserProfile>()).first?.sexe = .femme
         vraie.mainContext.insert(HydrationLog(amountML: 400))
         try vraie.mainContext.save()
+
+        // `Assemblage` branche des rappels (montre, widget) qui survivent au test : une base libérée
+        // entre-temps ferait planter SwiftData, et toute la suite avec.
+        Self.basesGardées.append(vraie)
 
         var déverrouillé = false
         let a = Assemblage(ouvrirBase: { déverrouillé ? vraie : nil })
