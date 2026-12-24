@@ -38,5 +38,14 @@ struct WaterAppShortcuts: AppShortcutsProvider {
             shortTitle: "Ajouter une quantité précise",
             systemImageName: "plus.circle.fill"
         )
+        AppShortcut(
+            intent: PointDuJourIntent(),
+            phrases: [
+                "Où j'en suis dans \(.applicationName)",
+                "Combien d'eau j'ai bu dans \(.applicationName)"
+            ],
+            shortTitle: "Où j'en suis",
+            systemImageName: "chart.bar.fill"
+        )
     }
 }

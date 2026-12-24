@@ -215,6 +215,73 @@
           }
         }
       }
+    },
+    "Où j'en suis dans ${applicationName}": {
+      "localizations": {
+        "en": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "How am I doing in ${applicationName}",
+              "How much water did I drink in ${applicationName}"
+            ]
+          }
+        },
+        "es": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Cómo voy en ${applicationName}",
+              "Cuánta agua he bebido en ${applicationName}"
+            ]
+          }
+        },
+        "de": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Wie ist mein Stand in ${applicationName}",
+              "Wie viel Wasser habe ich getrunken in ${applicationName}"
+            ]
+          }
+        },
+        "it": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "A che punto sono in ${applicationName}",
+              "Quanta acqua ho bevuto in ${applicationName}"
+            ]
+          }
+        },
+        "pt-BR": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "Como estou indo no ${applicationName}",
+              "Quanta água eu bebi no ${applicationName}"
+            ]
+          }
+        },
+        "ja": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "${applicationName}で今日の進み具合を教えて",
+              "${applicationName}で飲んだ水の量は"
+            ]
+          }
+        },
+        "zh-Hans": {
+          "stringSet": {
+            "state": "translated",
+            "values": [
+              "在${applicationName}中查看我的进度",
+              "我在${applicationName}中喝了多少水"
+            ]
+          }
+        }
+      }
     }
   },
   "version": "1.0"

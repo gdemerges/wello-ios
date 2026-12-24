@@ -32,6 +32,15 @@ struct SéanceÀVenir: Sendable, Equatable {
     let ressentiC: Double?
 }
 
+/// Réponse à « où j'en suis ? ».
+struct PointDuJour: Sendable, Equatable {
+    let consomméML: Int
+    let objectifML: Int
+    /// Prochain verre conseillé ; `nil` si l'objectif est atteint ou la journée finie.
+    let prochaine: PriseConseillée?
+    let pourMaintenant: Bool
+}
+
 /// Fraîcheur des données qui alimentent l'objectif et le consommé.
 struct ÉtatSourcesHydratation: Sendable, Equatable {
     var objectifCalculéÀ: Date?
@@ -493,6 +502,21 @@ final class HydrationStore {
         let prises = ((try? modelContext.fetch(descripteur)) ?? []).map { ($0.drink, $0.amountML, $0.loggedAt) }
         return BoissonsHabituelles.repérer(prises, montantsEau: profilCourant().quickAdds,
                                            eauSeule: eauSeule, maintenant: .now)
+    }
+
+    // MARK: État du jour (Siri)
+
+    /// Où en est la journée, ou `nil` tant que le profil n'est pas renseigné.
+    func pointDuJour() -> PointDuJour? {
+        amorcerJour()
+        guard profilCourant().sexe != nil, let objectif = breakdown?.totalML else { return nil }
+        let début = Calendar.current.startOfDay(for: .now)
+        let duJour = FetchDescriptor<HydrationLog>(predicate: #Predicate { $0.loggedAt >= début })
+        let dernière = ((try? modelContext.fetch(duJour)) ?? []).map(\.loggedAt).max()
+        let plan = PlanDuJour(objectifML: objectif, consomméML: consomméAujourdhui, maintenant: .now,
+                              fenêtre: fenêtre, verreML: profilCourant().quickAdd2, dernièrePrise: dernière)
+        return PointDuJour(consomméML: consomméAujourdhui, objectifML: objectif, prochaine: plan.prochaine,
+                            pourMaintenant: plan.estPourMaintenant(.now))
     }
 
     // MARK: Briefing du matin
