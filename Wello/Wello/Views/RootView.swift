@@ -22,6 +22,11 @@ struct RootView: View {
     /// Vrai si aucun profil ou profil sans sexe renseigné.
     private var sexeManquant: Bool { (profils.first?.sexe) == nil }
 
+    /// Montants proposés à l'appui long sur l'icône : aucun avant la fin de l'accueil.
+    private var montantsIcône: [Int] {
+        hasOnboarded && !sexeManquant ? profils.first?.quickAdds ?? [] : []
+    }
+
     var body: some View {
         TabView(selection: $onglet) {
             MainView(estActif: onglet == 0)
@@ -38,6 +43,7 @@ struct RootView: View {
         .tint(WelloTheme.accentTexte)
         // Widgets, Live Activity et montre suivent le thème de l'app.
         .onChange(of: theme.selected) { store.thèmeChangé() }
+        .onChange(of: montantsIcône, initial: true) { RaccourcisIcône.publier(montants: montantsIcône) }
         .fullScreenCover(isPresented: Binding(get: { !hasOnboarded || sexeManquant },
                                               set: { _ in })) {
             OnboardingView(demanderAutorisations: { await store.demanderAutorisations() }) { sexe in

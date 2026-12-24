@@ -5,6 +5,7 @@ import OSLog
 
 @main
 struct WelloApp: App {
+    @UIApplicationDelegateAdaptor private var délégué: DéléguéApp
     @State private var assemblage: Assemblage
 
     /// Monté dès l'init : réveillée en arrière-plan (Santé, montre, widget), l'app n'affiche aucune scène.
