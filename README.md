@@ -235,6 +235,13 @@ immutable, so a correction deletes Wello's sample and writes a new one; entries 
 belong to another app and can only be removed from Wello. "Undo" targets the last entry *made*, not
 the one with the latest time. Allowed times are pure logic, tested in WelloKit (`HeurePrise`).
 
+**Energy.** The gauge's water is Core Animation layers (`EauAnimee.swift`): the wave loops on the
+render server, so an idle home screen costs the app no CPU (frozen with Reduce Motion, in Low Power
+Mode, and off the Today tab). After a log or a refresh, widgets, the Watch mirror, and the Live
+Activity are only refreshed when their content actually changed, and reminders for the following
+days are only re-posted when their times change. Widget timelines are precomputed instead of waking
+the extension every hour.
+
 ## Reminders
 
 Fixed (2 pm / 5 pm, shifted when the user sets their own schedule) or adaptive (Wello+, learned from sleep and intake habits; sleep stages are
