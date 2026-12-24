@@ -10,6 +10,7 @@ struct MainView: View {
     var estActif: Bool = true
     @Environment(HydrationStore.self) private var store
     @Environment(EntitlementStore.self) private var entitlements
+    @Environment(DrinkCatalog.self) private var drinks
     @Environment(ReviewPrompter.self) private var avis
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -22,6 +23,8 @@ struct MainView: View {
     @Query private var profils: [UserProfile]
     @State private var afficheSaisie = false
     @State private var afficheTranspiration = false
+    /// Relues à l'ouverture seulement : elles ne doivent pas changer de place sous le doigt.
+    @State private var habituelles: [BoissonHabituelle] = []
     @State private var àCorriger: PriseÀCorriger?
     @State private var fête = false
     @State private var messageFête: LocalizedStringKey = "Objectif atteint ! 🎉"
@@ -87,6 +90,8 @@ struct MainView: View {
                     }
                     .padding(.horizontal)
 
+                    if !habituelles.isEmpty { habitudes }
+
                     if sérieCourante >= 2 {
                         StreakChip(jours: sérieCourante)
                     }
@@ -151,6 +156,8 @@ struct MainView: View {
                 }
             }
             .task { await store.refreshToday() }
+            .onAppear(perform: relireHabitudes)
+            .onChange(of: entitlements.isUnlocked(.customDrinks)) { relireHabitudes() }
             // Minuit passé app ouverte : nouvel objectif, compteur à zéro.
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
                 .receive(on: DispatchQueue.main)) { _ in
@@ -158,7 +165,10 @@ struct MainView: View {
             }
             // Bascule de jour / retour au premier plan : on recalcule l'objectif et le consommé.
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Task { await store.refreshToday() } }
+                if phase == .active {
+                    relireHabitudes()
+                    Task { await store.refreshToday() }
+                }
             }
             .onChange(of: objectifAtteint) { _, atteint in
                 if atteint { déclencherFête() }
@@ -183,6 +193,43 @@ struct MainView: View {
             WaterLogButton(ml: ml) { await store.log(ml: ml) }
         }
         WaterMorePill { afficheSaisie = true }
+    }
+
+    private func relireHabitudes() {
+        habituelles = store.boissonsHabituelles(eauSeule: !entitlements.isUnlocked(.customDrinks))
+    }
+
+    /// Ce que l'utilisateur boit souvent, noté d'un toucher (le café du matin, sa gourde).
+    private var habitudes: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Tes habitudes")
+                .font(.welloLégendeMini)
+                .foregroundStyle(WelloTheme.inkSoft)
+                .accessibilityAddTraits(.isHeader)
+            // En très grand texte, une pastille peut prendre toute la largeur.
+            let disposition = tailleTexte.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(FlowLayout(spacing: 8))
+            disposition {
+                ForEach(habituelles) { h in
+                    Button {
+                        Task { await store.log(ml: h.ml, drink: h.boisson, coefficient: drinks.coefficient(for: h.boisson)) }
+                    } label: {
+                        Label("\(h.boisson.libellé) · \(h.ml) ml", systemImage: h.boisson.icon)
+                            .font(.system(.subheadline, design: .rounded).weight(.medium))
+                            .foregroundStyle(WelloTheme.accentTexte)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 6)
+                            .frame(minHeight: 44)
+                            .background(WelloTheme.accent.opacity(0.12), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Ajoute cette boisson")
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal)
     }
 
     @ViewBuilder private var bannièreFête: some View {

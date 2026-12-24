@@ -482,6 +482,19 @@ final class HydrationStore {
         rechargerWidgets()
     }
 
+    // MARK: Boissons habituelles
+
+    /// Boissons souvent prises, les plus probables à cette heure-ci. Les prises importées de Santé
+    /// n'en font pas partie : elles se saisissent ailleurs.
+    func boissonsHabituelles(eauSeule: Bool) -> [BoissonHabituelle] {
+        guard let début = Calendar.current.date(byAdding: .day, value: -BoissonsHabituelles.jours, to: .now) else { return [] }
+        let descripteur = FetchDescriptor<HydrationLog>(
+            predicate: #Predicate { $0.loggedAt >= début && $0.source != "healthkit" })
+        let prises = ((try? modelContext.fetch(descripteur)) ?? []).map { ($0.drink, $0.amountML, $0.loggedAt) }
+        return BoissonsHabituelles.repérer(prises, montantsEau: profilCourant().quickAdds,
+                                           eauSeule: eauSeule, maintenant: .now)
+    }
+
     // MARK: Briefing du matin
 
     /// Notification du matin (Wello+). Le réglage vit hors du profil : c'est une préférence de
