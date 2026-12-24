@@ -77,7 +77,8 @@ Surfaces d'entrée (Siri / Spotlight / Bouton Action / Control Widget) : `AddWat
 déplacé de `WelloWidget/` vers `App/` (intent partagé) — il doit être membre des DEUX cibles (app +
 `WelloWidget`), comme `HydrationActivityAttributes.swift`. `WaterAppShortcuts.swift` (dossier `App/`,
 cible **app** seule) déclare l'`AppShortcutsProvider` → Siri/Spotlight/Bouton Action, préréglé 250 ml,
-plus deux ajouts à quantité choisie (`AjoutsVocaux.swift`, cible app seule). `AddWaterIntent` est un
+plus deux ajouts à quantité choisie (`AjoutsVocaux.swift`, cible app seule) et « Où j'en suis »
+(`PointDuJourIntent.swift`, cible app seule). `RaccourcisIcone.swift` (cible app seule) : appui long sur l'icône. `AddWaterIntent` est un
 `LiveActivityIntent` : il s'exécute dans le process de l'**app** et passe par `PriseExterne.relais`.
 `WelloControl.swift` (dossier `WelloWidget/`, cible widget) = Control Widget (Centre de contrôle /
 écran verrouillé), déjà ajouté à `WelloWidgetBundle` (sans garde de disponibilité : la cible
@@ -108,7 +109,7 @@ exigent d'ajouter les assets `AppIcon-Aurore/-Menthe/-Crepuscule` + de déclarer
 Localisation : langue de base **fr** + **7 langues** traduites (en, es, de, it, pt-BR, ja, zh-Hans).
 `knownRegions` (pbxproj) contient les 8 régions. Étape manuelle : ajouter `Wello/Wello/Localizable.xcstrings`
 au target app (Target Membership), puis un build extrait automatiquement les nouvelles clés manquantes.
-Le catalogue (528 clés) est **entièrement traduit** dans les 7 langues (la clé vide `""` est ignorée). Les littéraux SwiftUI sont des `LocalizedStringKey` (aucun `String(localized:)` requis) — mais un paramètre `String` affiché par `Text(variable)` ou une chaîne
+Le catalogue (544 clés) est **entièrement traduit** dans les 7 langues (la clé vide `""` est ignorée). Les littéraux SwiftUI sont des `LocalizedStringKey` (aucun `String(localized:)` requis) — mais un paramètre `String` affiché par `Text(variable)` ou une chaîne
 interpolée dans une autre ne sont **jamais** traduits : typer `LocalizedStringKey`, phrases entières.
 Les phrases Siri ont leur catalogue : `Wello/Wello/AppShortcuts.xcstrings`.
 Les extensions ont **leur propre catalogue** (bundle séparé : le catalogue app ne les couvre pas) :

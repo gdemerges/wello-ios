@@ -74,12 +74,23 @@ time (planned up to 3 days ahead, silent on quiet days; toggle in Profile).
 The home screen says when to drink next and how much, with the rest of the day behind a tap; the
 Home Screen widgets show the next drink. Free. Rules, in `WelloKit/PlanDuJour.swift`:
 
-- drinks are spread over the wake window learned for reminders, at least 45 min apart, the last one
+- drinks are spread over the wake window (set by the user, else learned, else 7 am to 9 pm), at least 45 min apart, the last one
   an hour before bedtime;
 - 500 ml at most per drink; volumes are multiples of 50 ml, the remainder going to the last one;
 - in the evening, what no longer fits is **dropped, not caught up**: the app says not to force it.
 
 The app copies the wake window to the App Group (`WelloShared.fenêtre`) for the widget extension.
+
+**Your schedule** (Profile, free): wake-up and bedtime can be set by hand. They then take precedence
+over the learned window everywhere (plan, reminders, widgets) and are part of the backup. Bounds live
+in `WelloKit/JourneeReglee.swift`.
+
+## Usual drinks
+
+Under the quick-add buttons, the home screen offers up to 3 drinks to log again in one tap: same
+drink and volume, logged on at least 3 of the last 30 days, those usually taken around this time
+first. Never alcohol, never a volume that already has its button; water only without Wello+.
+Rules in `WelloKit/BoissonsHabituelles.swift`.
 
 ## History and analytics
 
@@ -107,7 +118,7 @@ in backups and removed by both erase actions.
 
 ## Backup and restore
 
-Profile ▸ **Backup** (free) writes a versioned JSON file: intake, goals, settings, sweat tests. The user keeps
+Profile ▸ **Backup** (free) writes a versioned JSON file: intake, goals, settings (including the schedule), sweat tests. The user keeps
 it wherever they like; it is **not encrypted**. Restoring **merges**: missing entries and days are
 added, nothing is deleted, and profile settings are replaced. Restoring twice adds no duplicates.
 Format and validation live in `WelloKit/Sauvegarde.swift`.
@@ -226,7 +237,7 @@ the one with the latest time. Allowed times are pure logic, tested in WelloKit (
 
 ## Reminders
 
-Fixed (2 pm / 5 pm) or adaptive (Wello+, learned from sleep and intake habits; sleep stages are
+Fixed (2 pm / 5 pm, shifted when the user sets their own schedule) or adaptive (Wello+, learned from sleep and intake habits; sleep stages are
 merged into nights first). Today's reminders are contextual and stop once the goal is reached or
 muted; generic ones are always scheduled for the **next 7 days**, so a day without opening the
 app — or muting "for today" — never silences the following ones.
@@ -264,7 +275,11 @@ back to English.
 silently — no app launch — from the Home Screen widgets' quick-add buttons, the Control Widget
 (Control Center / Lock Screen), and the Action Button. `WaterAppShortcuts` exposes a
 preset 250 ml shortcut to **Siri** and **Spotlight**, plus two with a chosen amount: a container
-("add a bottle to Wello") or exact milliliters, asked by Siri (`AjoutsVocaux.swift`).
+("add a bottle to Wello") or exact milliliters, asked by Siri (`AjoutsVocaux.swift`). A fourth, `PointDuJourIntent`, answers
+"where am I in Wello": intake, goal and next drink, without opening the app.
+
+Long-pressing the app icon offers the three quick-add amounts (`RaccourcisIcone.swift`). iOS opens
+the app for these; the entry is logged as it opens.
 
 `AddWaterIntent` is a `LiveActivityIntent`: the system runs it in the **app's** process, so an
 entry from the widget goes through `HydrationStore` (reminders, Health, Live Activity) via
