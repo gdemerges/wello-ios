@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Vague sinusoïdale remplissant la forme selon `progress` (0…1). `phase` (piloté image par
@@ -48,6 +49,8 @@ struct WaterGaugeView: View {
     /// pas de rendu par frame gaspillé sur les onglets en arrière-plan (TabView les garde vivants).
     var animer: Bool = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Mode économie d'énergie : la vague, seul rendu continu de l'app, se fige.
+    @State private var économieÉnergie = ProcessInfo.processInfo.isLowPowerModeEnabled
     /// Taille du compteur suivant Dynamic Type (bornée par minimumScaleFactor côté affichage).
     /// Sans le « % » redondant, le chiffre qui compte peut respirer.
     @ScaledMetric(relativeTo: .largeTitle) private var tailleNombre: CGFloat = 58
@@ -63,6 +66,7 @@ struct WaterGaugeView: View {
     }
     private var pourcentage: Int { Int((progress * 100).rounded()) }
     private var objectifAtteint: Bool { objectifML > 0 && consomméML >= objectifML }
+    private var vagueFigée: Bool { reduceMotion || économieÉnergie || !animer }
 
     /// Rim de verre : liseré clair en haut fondu vers l'accent en bas → volume. À l'objectif atteint
     /// il s'éclaire vers l'accent (seul effet conservé sous Reduce Motion : « fondu du rim »).
@@ -80,6 +84,11 @@ struct WaterGaugeView: View {
         .accessibilityValue("\(consomméML) millilitres sur \(objectifML), \(pourcentage) pour cent")
         // La célébration se déclenche au franchissement de l'objectif (pas à chaque rendu déjà atteint).
         .onChange(of: objectifAtteint) { _, atteint in if atteint { célébrer() } }
+        // La notification peut arriver hors du thread principal.
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
+            .receive(on: DispatchQueue.main)) { _ in
+            économieÉnergie = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
     }
 
     /// Anime la montée d'intensité puis son apaisement. Sous Reduce Motion, seules les propriétés
@@ -96,17 +105,17 @@ struct WaterGaugeView: View {
     /// Phase de l'onde à un instant donné, 0…2π sur `période`. Chaque vague a la sienne : multiplier
     /// la phase d'une autre la faisait sauter à chaque retour à zéro.
     private func phase(_ date: Date, période: Double) -> Double {
-        guard !reduceMotion, animer else { return 0 }
+        guard !vagueFigée else { return 0 }
         let t = date.timeIntervalSinceReferenceDate
         return t.truncatingRemainder(dividingBy: période) / période * 2 * .pi
     }
 
     /// L'eau, seule partie redessinée en continu. 30 images/s suffisent à une onde lente. Figée (mais
-    /// toujours dessinée) si Reduce Motion est actif ou la jauge hors écran.
+    /// toujours dessinée) sous Reduce Motion, en économie d'énergie ou quand la jauge est hors écran.
     private var eau: some View {
         // Gonflement de la surface au moment de la célébration (nul sous Reduce Motion).
         let boost = reduceMotion ? 0 : fêteIntensité * 8
-        return TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || !animer)) { timeline in
+        return TimelineView(.animation(minimumInterval: 1 / 30, paused: vagueFigée)) { timeline in
             let avant = phase(timeline.date, période: période)
             let arrière = phase(timeline.date, période: période / 0.8) + .pi
             // Vague arrière décorrélée + vague avant + ménisque de surface, clippées au cercle.
