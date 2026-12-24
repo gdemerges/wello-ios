@@ -36,15 +36,17 @@ final class WatchConnectivityService: NSObject, WatchSyncing, @unchecked Sendabl
         session?.activate()
     }
 
-    func pousser(_ snapshot: WatchSyncSnapshot) {
+    func pousser(_ snapshot: WatchSyncSnapshot) -> Bool {
         guard let session, session.activationState == .activated else {
             Self.log.debug("pousser ignoré : session non activée")
-            return
+            return false
         }
         do {
             try session.updateApplicationContext(snapshot.dictionnaire())
+            return true
         } catch {
             Self.log.error("updateApplicationContext a échoué : \(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
 }

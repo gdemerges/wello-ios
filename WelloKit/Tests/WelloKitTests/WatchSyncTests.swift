@@ -91,4 +91,21 @@ struct WatchSyncTests {
         #expect(PriseWatch(dictionnaire: a.dictionnaire()) == nil)
         #expect(AnnulationWatch(dictionnaire: PriseWatch(amountML: 250).dictionnaire()) == nil)
     }
+
+    @Test("Mirroir : seul un vrai changement, ou un nouveau jour, vaut un envoi")
+    func apporteDuNouveau() {
+        let midi = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0,
+                                         of: Date(timeIntervalSince1970: 1_700_000_000))!
+        let a = UUID(), b = UUID()
+        func mirroir(_ consommé: Int = 500, _ acquittés: [UUID] = [], le date: Date) -> WatchSyncSnapshot {
+            WatchSyncSnapshot(objectifML: 2000, consomméML: consommé, quickAdds: [150, 250, 500], configuré: true,
+                              sexeRaw: "homme", etatPhysioRaw: nil, renalBonusML: 0, activitySensitivity: 1,
+                              weatherSensitivity: 1, manualAdjustmentML: 0, acquittés: acquittés, générémLe: date)
+        }
+        let reçu = mirroir(500, [a, b], le: midi)
+        #expect(!mirroir(500, [b, a], le: midi.addingTimeInterval(600)).apporteDuNouveau(depuis: reçu))
+        #expect(mirroir(750, [a, b], le: midi).apporteDuNouveau(depuis: reçu))
+        #expect(mirroir(500, [a], le: midi).apporteDuNouveau(depuis: reçu))
+        #expect(mirroir(500, [a, b], le: midi.addingTimeInterval(86_400)).apporteDuNouveau(depuis: reçu))
+    }
 }

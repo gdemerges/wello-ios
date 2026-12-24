@@ -33,14 +33,17 @@ final class LiveActivityManager {
         // Périmée à minuit : personne ne réveille l'app à cette heure-là, mais le système redessine
         // alors l'activité, qui cesse d'afficher le total de la veille.
         let cal = Calendar.current
-        let contenu = ActivityContent(state: état, staleDate: cal.date(byAdding: .day, value: 1,
-                                                                       to: cal.startOfDay(for: maintenant)))
+        let minuit = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: maintenant))
+        let contenu = ActivityContent(state: état, staleDate: minuit)
         let activités = enCours
         switch RelanceActivité.décider(enCours: !activités.isEmpty,
                                        débutéeÀ: défauts.object(forKey: Self.cléDébut) as? Date,
                                        maintenant: maintenant) {
         case .mettreÀJour:
-            Task { for a in activités { await a.update(contenu) } }
+            // Déjà à jour : une mise à jour identique redessinerait l'écran verrouillé pour rien.
+            let périmées = activités.filter { $0.content.state != état || $0.content.staleDate != minuit }
+            guard !périmées.isEmpty else { return }
+            Task { for a in périmées { await a.update(contenu) } }
         case .démarrer:
             guard ActivityAuthorizationInfo().areActivitiesEnabled,
                   (try? Activité.request(attributes: HydrationActivityAttributes(), content: contenu,

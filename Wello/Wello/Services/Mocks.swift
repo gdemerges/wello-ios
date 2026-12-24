@@ -41,7 +41,7 @@ struct MockLocationService: LocationServicing {
 
 /// Mock du pont Watch : ne fait rien (previews, tests, appareils sans Watch).
 struct MockWatchSync: WatchSyncing {
-    func pousser(_ snapshot: WatchSyncSnapshot) {}
+    func pousser(_ snapshot: WatchSyncSnapshot) -> Bool { true }
 }
 
 struct MockNotificationService: NotificationServicing {

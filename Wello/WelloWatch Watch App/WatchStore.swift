@@ -75,8 +75,10 @@ final class WatchStore {
     }
 
     /// Publie l'état affichable vers la complication de cadran (process séparé) et demande son
-    /// rafraîchissement. Appelé après toute mutation qui change progression ou objectif.
+    /// rafraîchissement. Appelé après toute mutation qui peut changer progression ou objectif ; sans
+    /// effet si la complication affiche déjà ces valeurs.
     private func publierComplication() {
+        guard WelloWatchShared.lire() != (état.progress, état.configuré) else { return }
         WelloWatchShared.écrire(progress: état.progress, configuré: état.configuré)
         WidgetCenter.shared.reloadAllTimelines()
     }

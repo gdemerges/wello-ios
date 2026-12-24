@@ -148,6 +148,11 @@ final class HydrationStore {
     /// Dernière prise saisie avec une heure passée, et l'instant réel de sa saisie : « Annuler »
     /// doit viser ce qu'on vient d'ajouter, pas la prise à l'heure la plus tardive.
     private var rattrapage: (prise: HydrationLog, saisieÀ: Date)?
+    /// Ce que widgets et montre affichent déjà : inutile de les réveiller pour leur redonner la même chose.
+    private var widgetsPubliés: ContenuWidgets?
+    private var montrePubliée: WatchSyncSnapshot?
+    /// Sommeil relu à chaque recalcul, pas à chaque verre : deux semaines d'échantillons Santé.
+    private var sommeilLu: (périodes: [PériodeSommeil], à: Date)?
     /// L'autorisation HealthKit n'est demandée qu'une fois par session.
     private var autorisationDemandée = false
 
@@ -212,6 +217,7 @@ final class HydrationStore {
     /// Fenêtre de throttle du recalcul et de validité du cache météo.
     private static let fenêtreRefresh: TimeInterval = 600    // 10 min
     private static let fenêtreMétéo: TimeInterval = 1800     // 30 min
+    private static let fenêtreSommeil: TimeInterval = 3600   // 1 h
     /// Délai de coalescence des réglages du Profil : le temps qu'un utilisateur qui maintient un
     /// stepper s'arrête, sans que l'objectif affiché paraisse en retard.
     private static let délaiRecalcul: Duration = .milliseconds(500)
@@ -409,6 +415,7 @@ final class HydrationStore {
         // Un réveil en arrière-plan (sans météo fraîche) ne doit pas dispenser du vrai recalcul à
         // l'ouverture suivante.
         if !enArrièrePlan { dernierRefresh = .now }
+        sommeilLu = nil
         refreshEnCours += 1
         defer { refreshEnCours -= 1 }
 
@@ -992,7 +999,13 @@ final class HydrationStore {
         if let journéeRéglée { return journéeRéglée }
         let cal = Calendar.current
         let début = cal.date(byAdding: .day, value: -AdaptiveReminderPlanner.joursHistoire, to: .now) ?? .now
-        let périodes = await healthKit.périodesSommeil(depuis: début)
+        let périodes: [PériodeSommeil]
+        if let lu = sommeilLu, Date.now.timeIntervalSince(lu.à) < Self.fenêtreSommeil {
+            périodes = lu.périodes
+        } else {
+            périodes = await healthKit.périodesSommeil(depuis: début)
+            sommeilLu = (périodes, .now)
+        }
         if let f = planner.fenêtreDepuisSommeil(périodes) { return f }
         if let f = planner.fenêtreDepuisHistorique(historique) { return f }
         return .défaut
@@ -1000,15 +1013,17 @@ final class HydrationStore {
 
     /// Somme des prises d'eau d'un jour donné (toutes sources), bornée à ≥ 0. Seul point qui
     /// agrège les `HydrationLog` : tout le reste lit `consomméAujourdhui` ou `DailyGoal.consumedML`.
-    private func consommé(du jour: Date) -> Int {
+    private func consommé(du jour: Date) -> Int { prises(du: jour).total }
+
+    private func prises(du jour: Date) -> (total: Int, dernière: Date?) {
         let cal = Calendar.current
         let début = cal.startOfDay(for: jour)
-        guard let fin = cal.date(byAdding: .day, value: 1, to: début) else { return 0 }
+        guard let fin = cal.date(byAdding: .day, value: 1, to: début) else { return (0, nil) }
         let descripteur = FetchDescriptor<HydrationLog>(
             predicate: #Predicate { $0.loggedAt >= début && $0.loggedAt < fin }
         )
         let logs = (try? modelContext.fetch(descripteur)) ?? []
-        return clampedDayTotal(logs.reduce(0) { $0 + $1.effectiveML })
+        return (clampedDayTotal(logs.reduce(0) { $0 + $1.effectiveML }), logs.map(\.loggedAt).max())
     }
 
     /// Efface le **suivi** : prises, objectifs et caches locaux. Le profil (sexe, réglages,
@@ -1065,6 +1080,7 @@ final class HydrationStore {
         prochaineSéance = nil
         transpiration.effacer()
         rattrapage = nil
+        sommeilLu = nil
         dernierRefresh = nil
         jourObjectif = nil
         météoIndisponible = false
@@ -1128,6 +1144,28 @@ final class HydrationStore {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    /// Tout ce dont dépend l'affichage des widgets.
+    private struct ContenuWidgets: Equatable {
+        let jour: Date
+        let objectif: GoalBreakdown?
+        let consomméML: Int
+        let dernièrePrise: Date?
+        let quickAdds: [Int]
+        let fenêtre: FenêtreÉveil
+        let thème: AppTheme
+    }
+
+    /// Un recalcul se termine souvent sur les mêmes chiffres : ne réveille alors pas l'extension.
+    private func rechargerWidgetsSiChangés(jour: Date, dernièrePrise: Date?) {
+        let contenu = ContenuWidgets(jour: jour, objectif: breakdown, consomméML: consomméAujourdhui,
+                                     dernièrePrise: dernièrePrise, quickAdds: profilCourant().quickAdds,
+                                     fenêtre: fenêtre, thème: WelloTheme.current)
+        guard contenu != widgetsPubliés else { return }
+        // Sauvegarde échouée : les widgets relisent l'ancienne base, il faudra les relancer.
+        widgetsPubliés = modelContext.hasChanges ? nil : contenu
+        rechargerWidgets()
+    }
+
     /// Point de passage unique après toute mutation du consommé ou de l'objectif du jour :
     /// consommé mémoïsé, colonne `consumedML` des jours touchés, série, widgets, Watch et
     /// Live Activity repartent ensemble.
@@ -1137,7 +1175,8 @@ final class HydrationStore {
     private func propagerChangement(jourTouché: Date? = nil) {
         let cal = Calendar.current
         let aujourdhui = cal.startOfDay(for: .now)
-        consomméAujourdhui = consommé(du: aujourdhui)
+        let duJour = prises(du: aujourdhui)
+        consomméAujourdhui = duJour.total
         écrireConsommé(consomméAujourdhui, dans: aujourdhui)
         if let jourTouché, !cal.isDate(jourTouché, inSameDayAs: aujourdhui) {
             let jour = cal.startOfDay(for: jourTouché)
@@ -1145,8 +1184,8 @@ final class HydrationStore {
         }
         rafraîchirSérie()
         sauvegarder()        // avant les widgets, qui relisent la base
-        rechargerWidgets()
-        pousserSnapshotWatch()
+        rechargerWidgetsSiChangés(jour: aujourdhui, dernièrePrise: duJour.dernière)
+        pousserSnapshotWatchSiChangé()
         rafraîchirLiveActivité()
     }
 
@@ -1178,22 +1217,31 @@ final class HydrationStore {
     }
 
     /// Recalcule la série d'objectifs atteints : jours passés contigus au calendrier (depuis les `DailyGoal`,
-    /// qui portent désormais leur propre consommé), plus aujourd'hui s'il est atteint. Un seul
-    /// fetch, borné à `joursSérie` — les prises ne sont plus relues du tout.
+    /// qui portent désormais leur propre consommé), plus aujourd'hui s'il est atteint. Lue par
+    /// tranches, du plus récent au plus ancien, et bornée à `joursSérie` : la plupart des séries tiennent
+    /// dans la première, inutile de charger plus d'un an d'objectifs à chaque verre.
     private func rafraîchirSérie() {
         let cal = Calendar.current
         let aujourdhui = cal.startOfDay(for: .now)
         guard let horizon = cal.date(byAdding: .day, value: -Self.joursSérie, to: aujourdhui) else { return }
 
-        let objectifsPassés = FetchDescriptor<DailyGoal>(
+        var objectifsPassés = FetchDescriptor<DailyGoal>(
             predicate: #Predicate { $0.date >= horizon && $0.date < aujourdhui },
             sortBy: [SortDescriptor(\.date, order: .reverse)])
-        let passés = ((try? modelContext.fetch(objectifsPassés)) ?? [])
-            .map(\.totalDaté)
+        var tranche = 30
+        var série = 0
+        while true {
+            objectifsPassés.fetchLimit = tranche
+            let passés = ((try? modelContext.fetch(objectifsPassés)) ?? []).map(\.totalDaté)
+            série = HydrationStats.currentStreak(passés, aujourdhui: aujourdhui)
+            // Interrompue dans la tranche, ou plus rien à lire au-delà.
+            if série < passés.count || passés.count < tranche { break }
+            tranche *= 4
+        }
 
         let objectifDuJour = breakdown?.totalML ?? 0
         let atteintAujourdhui = objectifDuJour > 0 && consomméAujourdhui >= objectifDuJour
-        sérieCourante = HydrationStats.currentStreak(passés, aujourdhui: aujourdhui) + (atteintAujourdhui ? 1 : 0)
+        sérieCourante = série + (atteintAujourdhui ? 1 : 0)
     }
 
     /// Construit le mirroir d'état destiné à la Watch à partir de l'objectif/consommé du jour,
@@ -1227,7 +1275,19 @@ final class HydrationStore {
     /// Pousse l'état courant vers la Watch (après toute mutation, et à l'activation de la session :
     /// un envoi tenté avant est perdu).
     func pousserSnapshotWatch() {
-        watchSync.pousser(snapshotWatch())
+        pousser(snapshotWatch())
+    }
+
+    /// Épargne à la montre un réveil quand son mirroir du jour est déjà le bon.
+    private func pousserSnapshotWatchSiChangé() {
+        let snapshot = snapshotWatch()
+        guard montrePubliée.map({ snapshot.apporteDuNouveau(depuis: $0) }) ?? true else { return }
+        pousser(snapshot)
+    }
+
+    private func pousser(_ snapshot: WatchSyncSnapshot) {
+        // Refusé (session inactive, app absente de la montre) : à retenter au prochain passage.
+        montrePubliée = watchSync.pousser(snapshot) ? snapshot : nil
     }
 
     /// Actualise la Live Activity du jour avec le consommé/objectif courants (démarre au besoin).

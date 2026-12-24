@@ -101,6 +101,22 @@ public struct WatchSyncSnapshot: Sendable, Equatable, Codable {
         self.supprimées = supprimées
     }
 
+    /// Vrai si ce mirroir change quelque chose pour une montre qui a déjà reçu `précédent`. L'heure de
+    /// génération n'y suffit pas, mais le jour si : la montre ignore un mirroir de la veille.
+    public func apporteDuNouveau(depuis précédent: WatchSyncSnapshot, calendar: Calendar = .current) -> Bool {
+        func contenu(_ s: WatchSyncSnapshot) -> WatchSyncSnapshot {
+            WatchSyncSnapshot(objectifML: s.objectifML, consomméML: s.consomméML, quickAdds: s.quickAdds,
+                              configuré: s.configuré, sexeRaw: s.sexeRaw, etatPhysioRaw: s.etatPhysioRaw,
+                              renalBonusML: s.renalBonusML, activitySensitivity: s.activitySensitivity,
+                              weatherSensitivity: s.weatherSensitivity, manualAdjustmentML: s.manualAdjustmentML,
+                              acquittés: s.acquittés.sorted { $0.uuidString < $1.uuidString },
+                              générémLe: calendar.startOfDay(for: s.générémLe),
+                              bodyWeightKg: s.bodyWeightKg, themeRaw: s.themeRaw,
+                              supprimées: s.supprimées.sorted { $0.uuidString < $1.uuidString })
+        }
+        return contenu(self) != contenu(précédent)
+    }
+
     /// Dictionnaire plist-safe pour `WCSession`. Les optionnels absents sont simplement omis.
     public func dictionnaire() -> [String: Any] {
         var d: [String: Any] = [

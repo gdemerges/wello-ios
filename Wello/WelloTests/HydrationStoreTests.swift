@@ -851,7 +851,50 @@ struct HydrationStoreTests {
 
     private final class WatchEspion: WatchSyncing, @unchecked Sendable {
         var poussés: [WatchSyncSnapshot] = []
-        func pousser(_ snapshot: WatchSyncSnapshot) { poussés.append(snapshot) }
+        var accepte = true
+        func pousser(_ snapshot: WatchSyncSnapshot) -> Bool { poussés.append(snapshot); return accepte }
+    }
+
+    /// Un recalcul sans rien de neuf ne réveille pas la montre ; un envoi refusé est retenté.
+    @Test func laMontreNEstPousséeQueSiÇaChange() async {
+        let ctx = contexteVierge()
+        let montre = WatchEspion()
+        var hk = MockHealthKitService(); hk.énergieKcal = 0
+        var w = MockWeatherService(); w.snapshot = nil
+        let s = store(ctx, healthKit: hk, weather: w, watchSync: montre)
+        s.profilCourant().sexe = .homme
+        await s.refreshToday(force: true)
+        let aprèsPremier = montre.poussés.count
+        #expect(aprèsPremier > 0)
+        await s.refreshToday(force: true)
+        #expect(montre.poussés.count == aprèsPremier)
+
+        await s.log(ml: 250)
+        #expect(montre.poussés.count == aprèsPremier + 1)
+        #expect(montre.poussés.last?.consomméML == 250)
+
+        montre.accepte = false
+        await s.log(ml: 250)
+        let refusé = montre.poussés.count
+        montre.accepte = true
+        await s.refreshToday(force: true)
+        #expect(montre.poussés.count == refusé + 1)
+    }
+
+    /// Série plus longue que la première tranche lue, puis coupée au-delà.
+    @Test(arguments: [29, 30, 31, 130])
+    func sérieLueParTranches(jours: Int) async {
+        let ctx = contexteVierge()
+        let s = storeBaseSeule(ctx, sexe: .homme)   // avant les objectifs : le backfill les remettrait à 0
+        let cal = Calendar.current
+        let aujourdhui = cal.startOfDay(for: .now)
+        for j in 1...(jours + 5) {
+            ctx.insert(DailyGoal(date: cal.date(byAdding: .day, value: -j, to: aujourdhui)!, baseML: 2000,
+                                 activityBonusML: 0, weatherBonusML: 0, totalML: 2000,
+                                 consumedML: j == jours + 1 ? 0 : 2000))
+        }
+        await s.log(ml: 100)
+        #expect(s.sérieCourante == jours)
     }
 
     /// Supprimée ou effacée sur l'iPhone, une prise que la montre renvoie ne revient pas, et la montre
