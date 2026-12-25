@@ -171,9 +171,9 @@ struct UrineView: View {
                     BoutonPlein(titre: "Noter un passage") { problème = nil; feuille = .passage }
                         .disabled(recueil.passages.count >= RecueilUrine.passagesMax)
                     if let problème {
-                        Label { Text(Self.message(problème)) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
+                        Label { Text(Self.message(problème)) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
                             .font(.welloProseDouce)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(WelloTheme.ink)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Button("Terminer le recueil", action: terminer)
