@@ -13,6 +13,8 @@ public enum PremiumFeature: String, Sendable, CaseIterable {
     case widget
     /// Conseil pour la prochaine séance. Le test de transpiration et son résultat sont gratuits.
     case sportPlan
+    /// PDF pour le médecin. Le recueil des urines et son conseil sont gratuits.
+    case medicalReport
 }
 
 /// Palier d'accès de l'utilisateur.

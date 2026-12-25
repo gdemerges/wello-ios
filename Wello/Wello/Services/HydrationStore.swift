@@ -113,6 +113,8 @@ final class HydrationStore {
     private(set) var prochaineSéance: SéanceÀVenir?
     /// Tests de transpiration. Portés par le store : effacement et restauration passent par lui.
     let transpiration: TranspirationStore
+    /// Recueils d'urine (mode calculs rénaux), pour les mêmes raisons.
+    let urine: UrineStore
     /// Séances des dernières semaines, relues une fois par jour : elles ne servent qu'à repérer
     /// l'heure habituelle du sport.
     private var séancesRécentes: (séances: [SéancePassée], jour: Date)?
@@ -243,6 +245,7 @@ final class HydrationStore {
         self.défauts = défauts
         self.liveActivity = LiveActivityManager(défauts: défauts)
         self.transpiration = TranspirationStore(défauts: défauts)
+        self.urine = UrineStore(défauts: défauts)
         self.rappelsCoupésAujourdhui = Self.rappelsCoupésEncoreValide(défauts)
         self.journéeRéglée = FenêtreÉveil.réglée(défauts.array(forKey: Clés.journée) as? [Int])
         if let capturée = défauts.object(forKey: Clés.prévisionDate) as? Date,
@@ -589,6 +592,38 @@ final class HydrationStore {
     func buDepuis(_ date: Date) -> Int {
         let logs = (try? modelContext.fetch(FetchDescriptor<HydrationLog>(predicate: #Predicate { $0.loggedAt >= date }))) ?? []
         return logs.reduce(0) { $0 + $1.amountML }
+    }
+
+    // MARK: Urines
+
+    /// Clôt le recueil en cours. Rend le problème qui empêche de l'exploiter ; le recueil reste alors ouvert.
+    func terminerRecueil() -> RecueilUrine.Problème? {
+        guard let enCours = urine.enCours else { return nil }
+        let début = enCours.début
+        let passages = RecueilUrine.retenus(enCours.passages, début: début)
+        let fin = passages.last?.date ?? début
+        let logs = (try? modelContext.fetch(FetchDescriptor<HydrationLog>(
+            predicate: #Predicate { $0.loggedAt >= début && $0.loggedAt <= fin }))) ?? []
+        let jour = Calendar.current.startOfDay(for: début)
+        let objectif = try? modelContext.fetch(FetchDescriptor<DailyGoal>(predicate: #Predicate { $0.date == jour })).first?.totalML
+        let recueil = RecueilUrine(début: début, fin: fin, passages: passages,
+                                   bu: clampedDayTotal(logs.reduce(0) { $0 + $1.effectiveML }), objectif: objectif ?? 0,
+                                   apport: profilCourant().renalBonusEffectifML)
+        if let problème = recueil.problème { return problème }
+        urine.terminer(recueil)
+        return nil
+    }
+
+    /// Rassemble ce que le médecin veut voir. Lit les prises de la période : à n'appeler que sur demande.
+    func rapportRénal(jours: Int) throws -> RapportRénal {
+        let maintenant = Date.now
+        let cal = Calendar.current
+        let début = cal.date(byAdding: .day, value: -jours, to: cal.startOfDay(for: maintenant)) ?? .distantPast
+        let objectifs = try modelContext.fetch(FetchDescriptor<DailyGoal>(predicate: #Predicate { $0.date >= début }))
+        let prises = try modelContext.fetch(FetchDescriptor<HydrationLog>(predicate: #Predicate { $0.loggedAt >= début }))
+        return RapportRénal(nombreJours: jours, totaux: objectifs.map(\.totalDaté),
+                            prises: prises.map { (date: $0.loggedAt, boisson: $0.drink, ml: $0.amountML) },
+                            recueils: urine.recueils, maintenant: maintenant, calendar: cal)
     }
 
     /// Durée de sport enregistrée dans Santé depuis `date`, ou nil.
@@ -1085,6 +1120,7 @@ final class HydrationStore {
         briefing = nil
         prochaineSéance = nil
         transpiration.effacer()
+        urine.effacer(cibleComprise: profilCompris)
         rattrapage = nil
         sommeilLu = nil
         dernierRefresh = nil
@@ -1120,6 +1156,8 @@ final class HydrationStore {
             throw error
         }
         transpiration.fusionner(s.transpiration ?? [])
+        urine.fusionner(s.urine ?? [])
+        if let cible = s.profil?.cibleUrine { urine.cibleML = cible }
         if let journée = FenêtreÉveil.réglée(s.profil?.journée) { enregistrerJournée(journée) }
         propagerChangement()
         if !profilCourant().remindersEnabled { await notifications.annulerTout() }

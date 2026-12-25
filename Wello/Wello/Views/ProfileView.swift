@@ -16,6 +16,7 @@ struct ProfileView: View {
     @State private var effacementEnCours = false
     @State private var signalement = false
     @State private var transpiration = false
+    @State private var urine = false
 
     private var profil: UserProfile? { profils.first }
 
@@ -257,9 +258,20 @@ struct ProfileView: View {
                             Stepper(value: Binding(get: { profil.renalBonusML },
                                                    set: { profil.renalBonusML = $0; profil.updatedAt = .now
                                                           store.demanderRecalcul() }),
-                                    in: 500...1500, step: 100) {
+                                    in: RecueilUrine.apportsRéglables, step: 100) {
                                 label("Apport rénal", "+\(profil.renalBonusML) ml",
                                       icon: "drop.fill", teinte: .purple)
+                            }
+                            Button { urine = true } label: {
+                                HStack {
+                                    label("Suivi des urines", nil, icon: "chart.bar.doc.horizontal.fill", teinte: .purple)
+                                        .foregroundStyle(WelloTheme.ink)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(WelloTheme.inkSoft.opacity(0.6))
+                                        .accessibilityHidden(true)
+                                }
                             }
                         }
                     } footer: {
@@ -408,6 +420,7 @@ struct ProfileView: View {
             .task { _ = store.profilCourant() }   // garantit l'existence d'un profil
             .sheet(isPresented: $paywall) { PaywallView() }
             .sheet(isPresented: $transpiration) { TranspirationView() }
+            .sheet(isPresented: $urine) { UrineView() }
             .sheet(isPresented: $signalement) { SignalementView() }
             // Titre volontairement distinct du libellé de la ligne (« Tout effacer et repartir de
             // zéro ») : deux clés qui ne diffèrent que par la ponctuation finale génèrent le même

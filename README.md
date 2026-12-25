@@ -116,9 +116,24 @@ The suggested temperature is the day's maximum, adjustable by hand. The daily go
 Tests live in `UserDefaults` (`TranspirationStore`), outside the SwiftData schema; they are included
 in backups and removed by both erase actions.
 
+## Kidney stone mode
+
+Profile ▸ **Kidney stones** adds the renal supplement to the goal and opens **Urine tracking** (free): the
+user empties their bladder, starts, then measures and logs every void for 24 hours. The home screen keeps a
+shortcut meanwhile. Rules, in `WelloKit/RecueilUrine.swift`:
+
+- the collection stops at the void closest to 24 h, accepted between 20 and 28 h, and is scaled to 24 h;
+- the target is 2.5 L (European Association of Urology), adjustable from 2 to 3 L;
+- below target, Wello first checks that the goal was met (90 %); only then does it suggest a higher
+  supplement, up to 1500 ml. Well above target, it suggests a lower one. Nothing changes without a tap.
+
+With Wello+, a **PDF report** for the doctor covers the last 30 or 90 full days: collections, average intake,
+share of each drink type, daily chart (`RapportPDF.swift`). It carries no name and is shared by the user only.
+Collections live in `UserDefaults` (`UrineStore`), like sweat tests; they are backed up and erased the same way.
+
 ## Backup and restore
 
-Profile ▸ **Backup** (free) writes a versioned JSON file: intake, goals, settings (including the schedule), sweat tests. The user keeps
+Profile ▸ **Backup** (free) writes a versioned JSON file: intake, goals, settings (including the schedule), sweat tests, urine collections. The user keeps
 it wherever they like; it is **not encrypted**. Restoring **merges**: missing entries and days are
 added, nothing is deleted, and profile settings are replaced. Restoring twice adds no duplicates.
 Format and validation live in `WelloKit/Sauvegarde.swift`.
@@ -134,7 +149,7 @@ sentence really states it. Nothing is logged without confirmation. Elsewhere the
 
 Profile ▸ **Privacy**, two distinct actions:
 
-- **Erase my history** — intake, goals, sweat tests, and local caches. The profile survives, today's
+- **Erase my history** — intake, goals, sweat tests, urine collections, and local caches. The profile survives, today's
   goal is recalculated immediately: no onboarding to redo.
 - **Erase everything and start over** — the profile too: the app returns to its first
   launch.
@@ -259,7 +274,7 @@ mirrors both products for local testing. StoreKit emits nothing when a subscript
 the entitlement is re-evaluated at launch and on foreground, and revoked only when known
 transactions prove it is over (2-day offline tolerance). Wello+ unlocks: unlimited history, CSV export,
 advanced goal tuning (build, manual adjustment, effort/heat sensitivities), the workout drinking
-plan, alternate app icons and colored themes.
+plan, the PDF report for the doctor, alternate app icons and colored themes.
 
 ## Themes
 

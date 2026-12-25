@@ -618,6 +618,73 @@ struct HydrationStoreTests {
         #expect(RaccourcisIcône.montant(UIApplicationShortcutItem(type: "autre", localizedTitle: "")) == nil)
     }
 
+    // MARK: Urines
+
+    private func recueil(_ fin: Date = .now) -> RecueilUrine {
+        RecueilUrine(début: fin.addingTimeInterval(-86_400), fin: fin, passages: [.init(date: fin, ml: 1800)],
+                     bu: 2900, objectif: 3000, apport: 1000)
+    }
+
+    @Test func recueilSurvitAuRedémarrage() {
+        let d = UserDefaults(suiteName: "tests.\(UUID().uuidString)")!
+        let u = UrineStore(défauts: d)
+        let hier = Date.now.addingTimeInterval(-86_400)
+        u.noter(ml: 300)                                        // hors recueil : ignoré
+        u.commencer(à: hier)
+        u.noter(ml: 300)
+        u.noter(ml: 200, à: hier.addingTimeInterval(3600))
+        u.cibleML = 2800
+        #expect(UrineStore(défauts: d).enCours?.passages.map(\.ml) == [200, 300])
+        #expect(UrineStore(défauts: d).cibleML == 2800)
+        u.terminer(recueil())
+        #expect(UrineStore(défauts: d).enCours == nil)
+        #expect(UrineStore(défauts: d).recueils == u.recueils && u.recueils.count == 1)
+    }
+
+    @Test func terminerUnRecueil() async throws {
+        let ctx = contexteVierge()
+        let s = storeBaseSeule(ctx, sexe: .homme)
+        s.profilCourant().renalLithiase = true
+        let hier = Date.now.addingTimeInterval(-86_400)
+        s.urine.commencer(à: hier)
+        s.urine.noter(ml: 900, à: hier.addingTimeInterval(36_000))
+        #expect(s.terminerRecueil() == .tropCourt)
+        #expect(s.urine.enCours != nil)
+        s.urine.noter(ml: 900)
+        ctx.insert(HydrationLog(amountML: 700, loggedAt: hier.addingTimeInterval(7200)))
+        ctx.insert(HydrationLog(amountML: 500, loggedAt: hier.addingTimeInterval(-7200)))
+        #expect(s.terminerRecueil() == nil)
+        let r = try #require(s.urine.recueils.first)
+        #expect(r.totalML == 1800 && r.bu == 700 && r.apport == 1000)
+        #expect(s.urine.enCours == nil)
+    }
+
+    @Test func effacementEtRestaurationDesRecueils() async throws {
+        let ctx = contexteVierge()
+        let s = storeBaseSeule(ctx, sexe: .homme)
+        s.urine.terminer(recueil())
+        s.urine.cibleML = 2700
+        let fichier = try SauvegardeService.contenu(de: ctx, coefficients: [:], urine: s.urine).encoder()
+        await s.effacerHistorique(dansSantéAussi: false)
+        #expect(s.urine.recueils.isEmpty && s.urine.cibleML == 2700)
+        s.urine.cibleML = 2500
+        let sauvegarde = try Sauvegarde.décoder(fichier)
+        _ = try await s.restaurer(sauvegarde)
+        _ = try await s.restaurer(sauvegarde)
+        #expect(s.urine.recueils.count == 1 && s.urine.cibleML == 2700)
+        await s.effacerToutesLesDonnées(dansSantéAussi: false)
+        #expect(s.urine.cibleML == RecueilUrine.cibleParDéfaut)
+    }
+
+    @Test func rapportPDF() throws {
+        let ctx = contexteVierge()
+        let s = storeBaseSeule(ctx, sexe: .homme)
+        for i in 0..<60 { s.urine.terminer(recueil(.now.addingTimeInterval(Double(-i) * 90_000))) }
+        let pdf = RapportPDF.données(try s.rapportRénal(jours: 90), cibleML: 2500, apportML: 1000)
+        let document = try #require(CGPDFDocument(CGDataProvider(data: pdf as CFData)!))
+        #expect(document.numberOfPages > 1)                     // la liste continue sur les pages suivantes
+    }
+
     // MARK: Transpiration
 
     private func mesure(_ date: Date = .now) -> MesureTranspiration {

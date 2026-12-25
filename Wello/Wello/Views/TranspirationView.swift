@@ -196,7 +196,7 @@ struct TranspirationView: View {
 }
 
 /// Bouton principal, pleine largeur.
-private struct BoutonPlein: View {
+struct BoutonPlein: View {
     let titre: LocalizedStringKey
     let action: () -> Void
     @Environment(\.isEnabled) private var actif

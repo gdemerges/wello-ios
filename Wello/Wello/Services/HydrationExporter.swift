@@ -41,7 +41,7 @@ enum HydrationExporter {
         let fm = FileManager.default
         guard let fichiers = try? fm.contentsOfDirectory(at: fm.temporaryDirectory,
                                                          includingPropertiesForKeys: nil) else { return }
-        for f in fichiers where f.lastPathComponent.hasPrefix("Wello-") && ["csv", "json"].contains(f.pathExtension) {
+        for f in fichiers where f.lastPathComponent.hasPrefix("Wello-") && ["csv", "json", "pdf"].contains(f.pathExtension) {
             try? fm.removeItem(at: f)
         }
     }

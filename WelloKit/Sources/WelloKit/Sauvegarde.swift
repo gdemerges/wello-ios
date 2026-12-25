@@ -98,10 +98,13 @@ public struct Sauvegarde: Codable, Sendable, Equatable {
         /// Réveil et coucher réglés à la main, en minutes depuis minuit. Absent sans réglage, et des
         /// fichiers antérieurs ; les versions qui l'ignorent lisent le reste.
         public var journée: [Int]?
+        /// Cible d'urine par 24 h (ml). Absente des fichiers antérieurs.
+        public var cibleUrine: Int?
 
         public init(rappels: Bool, sexe: String?, étatPhysio: String?, lithiase: Bool, bonusRénal: Int,
                     montantsRapides: [Int], sensibilitéEffort: Double, sensibilitéChaleur: Double,
-                    ajustement: Int, utilisePoids: Bool, poidsKg: Double, journée: [Int]? = nil) {
+                    ajustement: Int, utilisePoids: Bool, poidsKg: Double, journée: [Int]? = nil,
+                    cibleUrine: Int? = nil) {
             self.rappels = rappels
             self.sexe = sexe
             self.étatPhysio = étatPhysio
@@ -114,6 +117,7 @@ public struct Sauvegarde: Codable, Sendable, Equatable {
             self.utilisePoids = utilisePoids
             self.poidsKg = poidsKg
             self.journée = journée
+            self.cibleUrine = cibleUrine
         }
 
         /// Ramène chaque réglage dans les bornes de l'écran Profil : un fichier modifié à la main ne
@@ -123,13 +127,14 @@ public struct Sauvegarde: Codable, Sendable, Equatable {
             var p = self
             p.sexe = sexe.flatMap(BiologicalSex.init(rawValue:))?.rawValue
             p.étatPhysio = étatPhysio.flatMap(PhysiologicalState.init(rawValue:))?.rawValue
-            p.bonusRénal = borne(bonusRénal, 500...1500)
+            p.bonusRénal = borne(bonusRénal, RecueilUrine.apportsRéglables)
             p.montantsRapides = montantsRapides.count == 3 ? montantsRapides.map { borne($0, 50...2000) } : [150, 250, 500]
             p.sensibilitéEffort = borne(sensibilitéEffort, CalculatorTuning.multiplierRange)
             p.sensibilitéChaleur = borne(sensibilitéChaleur, CalculatorTuning.multiplierRange)
             p.ajustement = borne(ajustement, -CalculatorTuning.adjustmentLimit...CalculatorTuning.adjustmentLimit)
             p.poidsKg = borne(poidsKg, 40...150)
             p.journée = FenêtreÉveil.réglée(journée)?.minutes
+            p.cibleUrine = cibleUrine.map { borne($0, RecueilUrine.ciblesRéglables) }
             return p
         }
     }
@@ -143,9 +148,11 @@ public struct Sauvegarde: Codable, Sendable, Equatable {
     public var coefficients: [String: Double]
     /// Tests de transpiration. Absent des fichiers antérieurs à la v1.1 ; la v1.0 l'ignore.
     public var transpiration: [MesureTranspiration]?
+    /// Recueils d'urine de 24 h. Absents des fichiers antérieurs, ignorés par les apps plus anciennes.
+    public var urine: [RecueilUrine]?
 
     public init(crééeLe: Date, profil: Profil?, prises: [Prise], jours: [Jour], coefficients: [String: Double],
-                transpiration: [MesureTranspiration]? = nil) {
+                transpiration: [MesureTranspiration]? = nil, urine: [RecueilUrine]? = nil) {
         self.version = Self.versionCourante
         self.crééeLe = crééeLe
         self.profil = profil
@@ -153,6 +160,7 @@ public struct Sauvegarde: Codable, Sendable, Equatable {
         self.jours = jours
         self.coefficients = coefficients
         self.transpiration = transpiration
+        self.urine = urine
     }
 
     public enum Erreur: Error, Equatable {
@@ -183,6 +191,7 @@ public struct Sauvegarde: Codable, Sendable, Equatable {
         s.coefficients = s.coefficients.filter { DrinkType(rawValue: $0.key) != nil && coefficientRange.contains($0.value) }
         s.profil = s.profil?.borné()
         s.transpiration = s.transpiration?.filter { $0.problème == nil && $0.date <= maintenant.addingTimeInterval(86_400) }
+        s.urine = s.urine?.filter { $0.problème == nil && $0.fin <= maintenant.addingTimeInterval(86_400) }
         return s
     }
 

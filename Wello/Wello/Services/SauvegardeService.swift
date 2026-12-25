@@ -14,23 +14,26 @@ enum SauvegardeService {
     /// Écrit la sauvegarde dans un fichier temporaire, effacé par `HydrationExporter.nettoyer()` une
     /// fois partagé.
     static func créer(dans ctx: ModelContext, coefficients: [String: Double],
-                      transpiration: [MesureTranspiration] = [], journée: FenêtreÉveil? = nil) throws -> URL {
+                      transpiration: [MesureTranspiration] = [], journée: FenêtreÉveil? = nil,
+                      urine: UrineStore? = nil) throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("Wello-sauvegarde-\(HydrationExporter.jourFichier()).json")
-        try contenu(de: ctx, coefficients: coefficients, transpiration: transpiration, journée: journée).encoder()
+        try contenu(de: ctx, coefficients: coefficients, transpiration: transpiration, journée: journée, urine: urine).encoder()
             .write(to: url, options: [.atomic, .completeFileProtection])
         return url
     }
 
     static func contenu(de ctx: ModelContext, coefficients: [String: Double],
-                        transpiration: [MesureTranspiration] = [], journée: FenêtreÉveil? = nil) throws -> Sauvegarde {
+                        transpiration: [MesureTranspiration] = [], journée: FenêtreÉveil? = nil,
+                        urine: UrineStore? = nil) throws -> Sauvegarde {
         let prises = try ctx.fetch(FetchDescriptor<HydrationLog>(sortBy: [SortDescriptor(\.loggedAt)]))
         let jours = try ctx.fetch(FetchDescriptor<DailyGoal>(sortBy: [SortDescriptor(\.date)]))
         var profil = try ctx.fetch(FetchDescriptor<UserProfile>()).first.map(Sauvegarde.Profil.init)
         profil?.journée = journée?.minutes
+        profil?.cibleUrine = urine?.cibleML
         return Sauvegarde(crééeLe: .now, profil: profil,
                           prises: prises.map(Sauvegarde.Prise.init), jours: jours.map(Sauvegarde.Jour.init),
-                          coefficients: coefficients, transpiration: transpiration)
+                          coefficients: coefficients, transpiration: transpiration, urine: urine?.recueils)
     }
 
     /// Fusionne une sauvegarde dans la base : n'ajoute que ce qui manque, ne supprime rien. Les

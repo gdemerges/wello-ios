@@ -80,7 +80,7 @@ enum Composante: String, CaseIterable, Identifiable {
         case .météo: return "Température apparente (Open-Meteo). Plafonné à 600 ml."
         case .altitude: return "Altitude fournie par Open-Meteo. Plafonné à 500 ml."
         case .physiologie: return "Source : EFSA 2010."
-        case .rénal: return "À personnaliser selon avis médical."
+        case .rénal: return "Source : Association européenne d'urologie, plus de 2,5 L d'urine par jour. À personnaliser selon avis médical."
         case .corpulence: return "Ajustement borné à ±400 ml. Inclus dans Wello+."
         case .réglage: return "Réglage avancé, inclus dans Wello+."
         case .sécurité: return "Garde-fou anti-hyperhydratation."

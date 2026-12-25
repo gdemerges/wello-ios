@@ -23,6 +23,7 @@ struct MainView: View {
     @Query private var profils: [UserProfile]
     @State private var afficheSaisie = false
     @State private var afficheTranspiration = false
+    @State private var afficheUrine = false
     /// Relues à l'ouverture seulement : elles ne doivent pas changer de place sous le doigt.
     @State private var habituelles: [BoissonHabituelle] = []
     @State private var àCorriger: PriseÀCorriger?
@@ -70,11 +71,12 @@ struct MainView: View {
 
                     // Pas de conteneur vide : il laisserait un blanc sous la barre de rythme.
                     let séanceVisible = SéanceCard.contenu(store, entitlements, .now) != nil
-                    if store.briefing != nil || séanceVisible {
+                    if store.briefing != nil || séanceVisible || store.urine.enCours != nil {
                         VStack(spacing: 12) {
                             if let briefing = store.briefing {
                                 BriefingCard(briefing: briefing).padding(.horizontal)
                             }
+                            if store.urine.enCours != nil { RecueilCard { afficheUrine = true } }
                             if séanceVisible { SéanceCard { afficheTranspiration = true } }
                         }
                     }
@@ -177,6 +179,7 @@ struct MainView: View {
                 SaisiePriseView(.ajout(jour: .now))
             }
             .sheet(isPresented: $afficheTranspiration) { TranspirationView() }
+            .sheet(isPresented: $afficheUrine) { UrineView() }
             .sheet(item: $àCorriger) { SaisiePriseView(.correction($0.prise)) }
             // Retour haptique : vibration légère à chaque ajout, succès à l'atteinte de l'objectif.
             .sensoryFeedback(trigger: consommé) { ancien, nouveau in
