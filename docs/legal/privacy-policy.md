@@ -40,7 +40,7 @@ d'analyse tiers.
 Si tu crées une sauvegarde ou un export depuis l'app, le fichier contient tes prises (y
 compris celles importées de l'app Santé), tes objectifs et, pour la sauvegarde, tes
 réglages, tes tests de transpiration (poids compris) et tes recueils d'urine. Le rapport PDF pour ton
-médecin contient tes recueils et le résumé de tes boissons, sans ton nom. Il n'est pas chiffré. C'est toi qui choisis où il va ; Wello n'en reçoit aucune
+médecin contient tes recueils et le résumé de tes boissons et de tes objectifs, sans ton nom. Ces fichiers ne sont pas chiffrés. C'est toi qui choisis où ils vont ; Wello n'en reçoit aucune
 copie.
 
 ## Saisie par description
