@@ -52,7 +52,6 @@ enum RapportPDF {
             } else {
                 let colonnes: [CGFloat] = [0, 0.34, 0.58, 0.82].map { marge + $0 * largeur }
                 func rangée(_ cellules: [String], _ police: UIFont, _ couleur: UIColor = .black) {
-                    if y > bas - 20 { nouvellePage() }
                     var hauteur: CGFloat = 0
                     for (i, s) in cellules.enumerated() {
                         let droite = i + 1 < colonnes.count ? colonnes[i + 1] : marge + largeur
@@ -63,11 +62,16 @@ enum RapportPDF {
                     ctx.fill(CGRect(x: marge, y: y, width: largeur, height: 0.5))
                     y += 4
                 }
+                // Répété en haut de chaque page : deux colonnes en ml ne se devinent pas.
+                func enTête() {
+                    rangée([String(localized: "Date"), String(localized: "Urine (24 h)"), String(localized: "Bu (24 h)"),
+                            String(localized: "Passages")], .systemFont(ofSize: 10, weight: .semibold), .darkGray)
+                }
                 y += 4
-                rangée([String(localized: "Date"), String(localized: "Urine (24 h)"), String(localized: "Bu (24 h)"),
-                        String(localized: "Passages")], .systemFont(ofSize: 10, weight: .semibold), .darkGray)
+                enTête()
                 for u in r.recueils {
-                    rangée([date(u.début), "\(u.volume24hML) ml", "\(u.bu24hML) ml", "\(u.passages.count)"], .systemFont(ofSize: 11))
+                    if y > bas - 20 { nouvellePage(); enTête() }
+                    rangée([date(u.début), "\(u.volume24hML.formatted()) ml", "\(u.bu24hML.formatted()) ml", "\(u.passages.count)"], .systemFont(ofSize: 11))
                 }
             }
 
@@ -98,7 +102,7 @@ enum RapportPDF {
             let y = zone.maxY - zone.height * part
             UIColor.lightGray.setFill()
             ctx.fill(CGRect(x: zone.minX, y: y, width: zone.width, height: 0.5))
-            texte("\(Int(Double(max) * part))", x: cadre.minX, y: y - 5, largeur: 32, police: police, couleur: .darkGray)
+            texte(Int(Double(max) * part).formatted(), x: cadre.minX, y: y - 5, largeur: 32, police: police, couleur: .darkGray)
         }
         let pas = zone.width / CGFloat(r.jours.count)
         for (i, j) in r.jours.enumerated() {
